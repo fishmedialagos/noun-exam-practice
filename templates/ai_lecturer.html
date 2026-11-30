@@ -45,7 +45,7 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script>unction esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+<script>function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 const modulesData=[]; let currentLesson=null, sectionIndex=0, quizStarted=false;
 const moduleSelect=document.getElementById('moduleSelect'), unitSelect=document.getElementById('unitSelect');
 function setStatus(el,msg,type='info'){el.innerHTML=`<div class="alert alert-${type} py-2">${esc(msg)}</div>`;}
