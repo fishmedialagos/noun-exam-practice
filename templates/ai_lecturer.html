@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+{% block title %}AI Study Lecturer | NOUN Learning Companion{% endblock %}
+{% block extra_css %}
+<style>
+.ai-lecturer-wrap{max-width:960px;margin:auto}.ai-card{border-radius:18px;border:1px solid #e1e8e4;background:#fff;padding:1.25rem;box-shadow:0 4px 16px rgba(0,30,10,.05)}
+.ai-kicker{color:#08723d;font-weight:700;letter-spacing:.05em;text-transform:uppercase;font-size:.78rem}.ai-hero{background:linear-gradient(135deg,#eaf8ef,#f7fbf8);border-radius:18px;padding:1.5rem;margin-bottom:1rem}
+.ai-section-content{white-space:pre-wrap;line-height:1.75}.ai-lesson-section{border:1px solid #e4ebe6;border-radius:14px;padding:1rem;margin:.8rem 0}.ai-chat-answer{background:#f4f8f5;border-radius:12px;padding:1rem;white-space:pre-wrap;line-height:1.65}.ai-hidden{display:none!important}
+</style>
+{% endblock %}
+{% block content %}
+<div class="ai-lecturer-wrap">
+  <div class="ai-hero">
+    <div class="ai-kicker"><i class="bi bi-robot me-1"></i>Personal AI lecturer</div>
+    <h1 class="h2 mt-2 mb-2">What do you want to learn today?</h1>
+    <p class="mb-0">Upload your NOUN course material. Your AI lecturer will read it, organize a complete lesson, explain concepts with examples, answer questions and quiz you.</p>
+    <div class="small mt-2 text-muted">No registration or sign-in required for this testing version.</div>
+  </div>
+  <div class="ai-card mb-3" id="setupCard">
+    <h2 class="h5"><i class="bi bi-file-earmark-arrow-up me-2 text-success"></i>1. Upload course material</h2>
+    <div class="row g-2">
+      <div class="col-md-4"><label class="form-label">Course code (optional)</label><input class="form-control" id="courseCode" placeholder="e.g. LIS 211"></div>
+      <div class="col-md-8"><label class="form-label">Course title (optional)</label><input class="form-control" id="courseTitle" placeholder="e.g. Introduction to Library Science"></div>
+      <div class="col-12"><label class="form-label">Course material file</label><input type="file" class="form-control" id="materialFile" accept=".pdf,.docx,.txt"></div>
+    </div>
+    <div class="small text-muted mt-2">Supported: text-readable PDF, Word DOCX and TXT. Maximum 15 MB. Scanned PDFs without selectable text may not work yet.</div>
+    <button class="btn btn-success mt-3" id="uploadBtn"><i class="bi bi-upload me-1"></i>Upload and read material</button>
+    <div id="uploadStatus" class="mt-3" aria-live="polite"></div>
+    <div id="selectLesson" class="ai-hidden mt-3">
+      <h3 class="h6 mt-3">2. Select a module and unit</h3>
+      <div class="row g-2"><div class="col-md-6"><label class="form-label">Module</label><select class="form-select" id="moduleSelect"></select></div><div class="col-md-6"><label class="form-label">Unit</label><select class="form-select" id="unitSelect"></select></div></div>
+      <button class="btn btn-noun mt-3" id="startLessonBtn"><i class="bi bi-play-circle me-1"></i>Start my lecture</button>
+    </div>
+  </div>
+  <div id="lessonArea" class="ai-hidden">
+    <div class="ai-card mb-3">
+      <div class="ai-kicker">Your lecture</div><h2 id="lessonTitle" class="h3 mt-1"></h2><p id="welcomeText" class="lead"></p>
+      <div id="sectionsList"></div>
+      <div class="d-flex justify-content-between align-items-center gap-2 mt-3"><button class="btn btn-outline-success" id="prevSection">Previous</button><span class="small text-muted" id="sectionCounter"></span><button class="btn btn-success" id="nextSection">Next section</button></div>
+      <div class="alert alert-success mt-3 mb-0" id="lessonSummary"></div>
+    </div>
+    <div class="ai-card mb-3"><h3 class="h5"><i class="bi bi-chat-dots text-success me-2"></i>Ask your lecturer</h3><p class="small text-muted">Ask a question about this lesson. You can ask for simpler explanation, another example, or to reteach a concept.</p><div id="chatHistory" class="mb-2"></div><div class="input-group"><input class="form-control" id="questionInput" placeholder="Ask your question…"><button class="btn btn-success" id="askBtn">Ask</button></div></div>
+    <div class="ai-card mb-3"><h3 class="h5">Check your understanding</h3><p>When you're ready, take a short quiz based on this lecture.</p><button class="btn btn-outline-success" id="quizBtn">Start 5-question quiz</button><div id="quizArea" class="mt-3"></div></div>
+  </div>
+  <div class="small text-muted mb-3">Testing version: lessons are generated from the material you upload. Please review the explanations; this is an independent study aid and not an official NOUN service. Uploaded materials are temporarily held for this session on the server's ephemeral storage.</div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>unction esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+const modulesData=[]; let currentLesson=null, sectionIndex=0, quizStarted=false;
+const moduleSelect=document.getElementById('moduleSelect'), unitSelect=document.getElementById('unitSelect');
+function setStatus(el,msg,type='info'){el.innerHTML=`<div class="alert alert-${type} py-2">${esc(msg)}</div>`;}
+document.getElementById('uploadBtn').onclick=async()=>{
+ const file=document.getElementById('materialFile').files[0]; if(!file){setStatus(document.getElementById('uploadStatus'),'Please choose your material first.','warning');return;}
+ const fd=new FormData();fd.append('material',file);fd.append('course_code',document.getElementById('courseCode').value);fd.append('course_title',document.getElementById('courseTitle').value);
+ const btn=document.getElementById('uploadBtn');btn.disabled=true;btn.textContent='Reading material…';
+ try{const r=await fetch('/api/ai-lecturer/upload',{method:'POST',body:fd});const d=await r.json();if(!r.ok)throw Error(d.error||'Upload failed');
+ modulesData.splice(0,modulesData.length,...d.modules);moduleSelect.innerHTML=modulesData.map(m=>`<option value="${m.index}">Module ${esc(m.number)} — ${esc(m.title)}</option>`).join('');
+ updateUnits();document.getElementById('selectLesson').classList.remove('ai-hidden');setStatus(document.getElementById('uploadStatus'),d.message,'success');
+ }catch(e){setStatus(document.getElementById('uploadStatus'),e.message,'danger');}finally{btn.disabled=false;btn.innerHTML='<i class="bi bi-upload me-1"></i>Upload and read material';}
+};
+function updateUnits(){const m=modulesData[Number(moduleSelect.value)]||modulesData[0];if(!m)return;unitSelect.innerHTML=(m.units||[]).map(u=>`<option value="${u.index}">Unit ${esc(u.number)} — ${esc(u.title)}</option>`).join('');}
+moduleSelect.onchange=updateUnits;
+document.getElementById('startLessonBtn').onclick=async()=>{const b=document.getElementById('startLessonBtn');b.disabled=true;b.textContent='Preparing your lesson…';try{const r=await fetch('/api/ai-lecturer/lesson',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({module_index:Number(moduleSelect.value),unit_index:Number(unitSelect.value)})});const d=await r.json();if(!r.ok)throw Error(d.error||'Could not prepare lecture');currentLesson=d;sectionIndex=0;renderLesson();document.getElementById('lessonArea').classList.remove('ai-hidden');document.getElementById('lessonArea').scrollIntoView({behavior:'smooth'});}catch(e){setStatus(document.getElementById('uploadStatus'),e.message,'danger');}finally{b.disabled=false;b.innerHTML='<i class="bi bi-play-circle me-1"></i>Start my lecture';}};
+function renderLesson(){document.getElementById('lessonTitle').textContent=currentLesson.lesson_title||'Your lecture';document.getElementById('welcomeText').textContent=currentLesson.welcome||'Welcome to today’s lesson.';const list=document.getElementById('sectionsList');list.innerHTML=(currentLesson.sections||[]).map((s,i)=>`<article class="ai-lesson-section ${i===sectionIndex?'':'ai-hidden'}" data-sec="${i}"><h3 class="h5">${esc(s.title)}</h3><div class="ai-section-content">${esc(s.content)}</div>${(s.key_points||[]).length?`<h4 class="h6 mt-3">Key points</h4><ul>${s.key_points.map(k=>`<li>${esc(k)}</li>`).join('')}</ul>`:''}</article>`).join('');document.querySelectorAll('[data-sec]').forEach(n=>n.classList.toggle('ai-hidden',Number(n.dataset.sec)!==sectionIndex));document.getElementById('sectionCounter').textContent=`Section ${sectionIndex+1} of ${currentLesson.sections.length}`;document.getElementById('prevSection').disabled=sectionIndex===0;document.getElementById('nextSection').textContent=sectionIndex>=currentLesson.sections.length-1?'Finish lesson':'Next section';document.getElementById('lessonSummary').textContent=currentLesson.summary||'';}
+document.getElementById('prevSection').onclick=()=>{if(sectionIndex>0){sectionIndex--;renderLesson();}};document.getElementById('nextSection').onclick=()=>{if(sectionIndex<currentLesson.sections.length-1){sectionIndex++;renderLesson();}else document.getElementById('quizArea').scrollIntoView({behavior:'smooth'});};
+document.getElementById('askBtn').onclick=async()=>{const input=document.getElementById('questionInput');const q=input.value.trim();if(!q)return;input.value='';const hist=document.getElementById('chatHistory');hist.insertAdjacentHTML('beforeend',`<div class="mb-2"><strong>You:</strong> ${esc(q)}</div><div class="ai-chat-answer mb-2">Lecturer is thinking…</div>`);const pending=hist.lastElementChild;try{const r=await fetch('/api/ai-lecturer/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})});const d=await r.json();if(!r.ok)throw Error(d.error);pending.textContent=d.answer;}catch(e){pending.textContent=e.message;} };document.getElementById('questionInput').onkeydown=e=>{if(e.key==='Enter')document.getElementById('askBtn').click();};
+document.getElementById('quizBtn').onclick=()=>{if(quizStarted)return;quizStarted=true;const quiz=currentLesson.quiz||[];const area=document.getElementById('quizArea');if(!quiz.length){area.textContent='No quiz was returned for this lesson.';return;}area.innerHTML=quiz.map((q,i)=>`<div class="border rounded-3 p-3 mb-3"><strong>${i+1}. ${esc(q.question)}</strong>${q.options.map((o,j)=>`<label class="d-block border rounded p-2 my-2"><input type="radio" name="q${i}" value="${j}" class="me-2">${esc(o)}</label>`).join('')}<div id="feedback${i}" class="small mt-2"></div></div>`).join('')+`<button class="btn btn-success" id="gradeQuiz">Submit answers</button><div id="quizResult" class="mt-3"></div>`;document.getElementById('gradeQuiz').onclick=()=>{let score=0;quiz.forEach((q,i)=>{const selected=document.querySelector(`input[name="q${i}"]:checked`);const fb=document.getElementById('feedback'+i);if(selected&&Number(selected.value)===Number(q.correct_index)){score++;fb.innerHTML='<span class="text-success fw-bold">Correct!</span> '+esc(q.explanation||'');}else{fb.innerHTML='<span class="text-danger fw-bold">Not quite.</span> Correct answer: '+esc(q.options[q.correct_index]||'')+'. '+esc(q.explanation||'');}});document.getElementById('quizResult').innerHTML=`<div class="alert alert-success"><strong>Your score: ${score} / ${quiz.length}</strong></div>`;};};
+</script>
+{% endblock %}
