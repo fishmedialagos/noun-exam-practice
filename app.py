@@ -620,6 +620,35 @@ def ai_lecturer_upload():
     if error:
         return jsonify(error=error), 400
     modules, _ = _split_modules_units(text)
+    # Normalize parser output defensively: some materials/parsers may return module
+    # titles as strings rather than dictionaries. Keep upload from crashing and
+    # store a consistent structure for the lesson endpoint.
+    normalized_modules = []
+    for i, raw_mod in enumerate(modules or []):
+        if isinstance(raw_mod, dict):
+            mod = dict(raw_mod)
+        else:
+            title_text = str(raw_mod or '').strip() or f'Module {i+1}'
+            mod = {'number': str(i+1), 'label': f'Module {i+1}', 'title': title_text, 'body': '', 'units': []}
+        raw_units = mod.get('units') or []
+        normalized_units = []
+        for j, raw_unit in enumerate(raw_units):
+            if isinstance(raw_unit, dict):
+                unit = dict(raw_unit)
+            else:
+                title_text = str(raw_unit or '').strip() or f'Unit {j+1}'
+                unit = {'number': str(j+1), 'label': f'Unit {j+1}', 'title': title_text, 'body': ''}
+            unit.setdefault('number', str(j+1))
+            unit.setdefault('title', unit.get('label') or f'Unit {j+1}')
+            unit.setdefault('body', '')
+            normalized_units.append(unit)
+        mod.setdefault('number', str(i+1))
+        mod.setdefault('label', f'Module {i+1}')
+        mod.setdefault('title', mod.get('label') or f'Module {i+1}')
+        mod.setdefault('body', '')
+        mod['units'] = normalized_units
+        normalized_modules.append(mod)
+    modules = normalized_modules
     data = {'text': text, 'course_code': (request.form.get('course_code') or '').strip().upper(),
             'course_title': (request.form.get('course_title') or '').strip(),
             'modules': modules or [], 'history': [], 'uploaded_at': datetime.utcnow().isoformat()}
