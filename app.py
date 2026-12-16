@@ -473,7 +473,27 @@ def reset_password():
             db.func.lower(User.email) == email.lower(),
         ).first() if matric and email else None
         smtp_host = os.environ.get('SMTP_HOST')
-        if user and smtp_host:
+        if user and os.environ.get('BREVO_API_KEY'):
+            # Render free tier blocks outbound SMTP ports, so send via
+            # Brevo's HTTPS API instead.
+            from itsdangerous import URLSafeTimedSerializer
+            serializer = URLSafeTimedSerializer(app.config['SECRET_KEY'], salt='password-reset')
+            reset_link = url_for('reset_password', token=serializer.dumps(user.id), _external=True)
+            try:
+                resp = requests.post(
+                    'https://api.brevo.com/v3/smtp/email',
+                    headers={'api-key': os.environ['BREVO_API_KEY'], 'Content-Type': 'application/json'},
+                    json={
+                        'sender': {'name': 'NOUN Exam', 'email': os.environ.get('SMTP_FROM', 'fishmedialagos@gmail.com')},
+                        'to': [{'email': user.email}],
+                        'subject': 'NOUN Exam - Password Reset',
+                        'textContent': f'Use this link within 1 hour to reset your password:\n{reset_link}\n\nIf you did not request this, ignore this email.',
+                    }, timeout=15)
+                if resp.status_code >= 300:
+                    app.logger.error('Brevo API reset email failed: %s %s', resp.status_code, resp.text[:300])
+            except Exception:
+                app.logger.exception('Brevo API reset email failed')
+        elif user and smtp_host:
             from itsdangerous import URLSafeTimedSerializer
             import smtplib
             from email.message import EmailMessage
