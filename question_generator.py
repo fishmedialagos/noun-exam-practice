@@ -20,6 +20,8 @@ def _source_units(modules):
         module_label = _clean(module.get("label")) or "Course material"
         for unit in module.get("units") or []:
             title = _clean(unit.get("title")) or _clean(unit.get("label")) or "Study unit"
+            if re.search(r"(?i)\b(objectives?|contents?|references?|self[- ]assessment|tutor[- ]marked|introduction to the course|how to study)\b", title):
+                continue
             paragraphs = []
             for paragraph in re.split(r"\n+", str(unit.get("body") or "")):
                 paragraph = _clean(paragraph)
@@ -71,15 +73,15 @@ def _call_question_ai(source, course_code, course_title, count, question_types=N
         type_guidance = ("Generate ONLY multiple-choice questions (MCQ). Do not generate fill-in-the-gap, true/false, or short-answer questions.\n"
                          "For every MCQ, provide a self-contained stem and four plausible, relevant, distinct options. Exactly one answer must be defensible. Distractors should be credible misconceptions or related subject concepts, not random words. Options should be parallel in grammar and specificity. correct_answer must be either the exact correct option text or its letter A, B, C, or D.\n"
                          "Return question objects with question_type set to mcq and all four option fields populated.")
-        schema_example = '{"questions":[{"question_type":"mcq","question_text":"...","option_a":"...","option_b":"...","option_c":"...","option_d":"...","correct_answer":"exact option text","explanation":"Brief explanation grounded in this source."}]}'
+        schema_example = '{"questions":[{"question_type":"mcq","question_text":"...","option_a":"...","option_b":"...","option_c":"...","option_d":"...","correct_answer":"exact option text","explanation":"Brief explanation grounded in this source.","evidence_quote":"verbatim quote from source supporting the answer"}]}'
     elif allowed_types == {"fill"}:
         type_guidance = ("Generate ONLY fill-in-the-gap questions. Use one blank for a meaningful technical term or concept explicitly supported by the source. Do not blank articles, prepositions or generic verbs. Provide the exact expected answer. Set all option fields to null.")
-        schema_example = '{"questions":[{"question_type":"fill","question_text":"... __________ ...","option_a":null,"option_b":null,"option_c":null,"option_d":null,"correct_answer":"...","explanation":"Brief explanation grounded in this source."}]}'
+        schema_example = '{"questions":[{"question_type":"fill","question_text":"... __________ ...","option_a":null,"option_b":null,"option_c":null,"option_d":null,"correct_answer":"...","explanation":"Brief explanation grounded in this source.","evidence_quote":"verbatim quote from source supporting the answer"}]}'
     else:
         type_guidance = ("Produce a balanced mix: approximately half MCQ and half fill-in-the-gap.\n"
                          "MCQ: Provide a self-contained stem and four plausible, relevant, distinct options. Exactly one answer must be defensible. Distractors should be credible misconceptions or related subject concepts, not random words. Options should be parallel in grammar and specificity. correct_answer must be the exact correct option text.\n"
                          "FILL: Use one blank for a meaningful technical term or concept explicitly supported by the source. Do not blank articles, prepositions or generic verbs. Provide the exact expected answer.")
-        schema_example = '{"questions":[{"question_type":"mcq","question_text":"...","option_a":"...","option_b":"...","option_c":"...","option_d":"...","correct_answer":"exact option text","explanation":"Brief explanation grounded in this source."},{"question_type":"fill","question_text":"... __________ ...","option_a":null,"option_b":null,"option_c":null,"option_d":null,"correct_answer":"...","explanation":"Brief explanation grounded in this source."}]}'
+        schema_example = '{"questions":[{"question_type":"mcq","question_text":"...","option_a":"...","option_b":"...","option_c":"...","option_d":"...","correct_answer":"exact option text","explanation":"Brief explanation grounded in this source.","evidence_quote":"verbatim quote from source supporting the answer"},{"question_type":"fill","question_text":"... __________ ...","option_a":null,"option_b":null,"option_c":null,"option_d":null,"correct_answer":"...","explanation":"Brief explanation grounded in this source.","evidence_quote":"verbatim quote from source supporting the answer"}]}'
 
     prompt = f'''Create up to {count} rigorous undergraduate examination questions for National Open University of Nigeria (NOUN).
 Course: {course_code} — {course_title}
@@ -94,6 +96,8 @@ QUALITY REQUIREMENTS:
 - Do not invent facts, scholars, dates, examples or terminology absent from the source.
 - Avoid vague stems, trivial recall, trick wording, immature wording, grammatical clues and duplicate testing of the same fact.
 - Generate only the requested question type(s). Do not pad with weak items.
+- Every question must include evidence_quote: a verbatim quote of 8 to 40 words copied exactly from the source above that supports the correct answer. If you cannot quote it, do not generate the question.
+- Never blank out a word from a copied sentence, never ask about objectives, page numbers, headings or the course code itself.
 {type_guidance}
 
 Return ONLY JSON: {schema_example}
@@ -127,6 +131,13 @@ def _validate(raw, source, seen):
     # The previous phrase gate rejected sound explanations that explained a source
     # concept directly without repeating one of those exact words.
     if re.search(r"(?i)\b(which page|which section contains|where in the material|according to the quotation)\b", stem):
+        return None
+    if re.search(r"(?i)complete the following statement", stem):
+        return None
+    evidence = _clean(raw.get("evidence_quote") or raw.get("evidence"))
+    def _norm(s):
+        return re.sub(r"[^a-z0-9]+", " ", str(s).casefold()).strip()
+    if len(evidence.split()) < 8 or _norm(evidence) not in _norm(source["text"]):
         return None
     if len(re.findall(r"_{3,}", stem)) > 1:
         return None
@@ -162,11 +173,58 @@ def _validate(raw, source, seen):
             return None
         result["correct_answer"] = answer.casefold()
     terms = [w for w in re.findall(r"[a-z]{5,}", stem.casefold()) if w not in {"which", "what", "where", "when", "whose", "about", "should", "would", "could", "following", "statement", "course", "material", "concept"}]
-    if terms and not any(term in source_text for term in terms):
-        return None
+    if terms:
+        hits = sum(1 for term in set(terms) if term in source_text)
+        if hits < min(3, len(set(terms))) or hits / len(set(terms)) < 0.4:
+            return None
     result["explanation"] = f"{explanation} Source: {source['module']}, {source['unit']} — {source['title']}."
     seen.add(signature)
     return result
+
+
+def _verify_questions(candidates, source, course_code):
+    """Second AI pass: keep only questions fully supported by the source
+    with a correct marked answer. On verifier failure, keep candidates
+    (they already passed evidence-quote validation)."""
+    if not candidates:
+        return candidates
+    settings = _api_settings()
+    if not settings:
+        return candidates
+    url, key, model = settings
+    listing = []
+    for i, q in enumerate(candidates):
+        opts = " | ".join(str(q.get("option_" + x) or "") for x in "abcd")
+        listing.append(f"{i}. [{q['question_type']}] {q['question_text']} Options: {opts} Marked answer: {q['correct_answer']}")
+    prompt = f"""You are verifying examination questions for {course_code} against their source unit.
+Source:
+{source['text'][:12000]}
+
+Questions:
+{chr(10).join(listing)}
+
+For each question decide: is it fully supported by the source, in context for this course, unambiguous, and is the marked answer correct?
+Return ONLY JSON: {{"keep":[indices of questions that pass all checks]}}
+Reject any question that is out of context, unsupported, ambiguous, trivial, or has a wrong marked answer."""
+    try:
+        payload = {"model": model, "messages": [
+            {"role": "system", "content": "You are a strict examination moderator. Return valid JSON only."},
+            {"role": "user", "content": prompt}], "temperature": 0,
+            "max_tokens": 500, "response_format": {"type": "json_object"}}
+        response = requests.post(url, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, json=payload, timeout=(8, 75))
+        if response.status_code != 200:
+            return candidates
+        content = response.json().get("choices", [{}])[0].get("message", {}).get("content", "")
+        content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip(), flags=re.I)
+        keep = json.loads(content).get("keep")
+        if not isinstance(keep, list):
+            return candidates
+        kept = [candidates[i] for i in keep if isinstance(i, int) and 0 <= i < len(candidates)]
+        LOGGER.info("Verifier kept %s/%s questions for %s/%s", len(kept), len(candidates), course_code, source["unit"])
+        return kept
+    except Exception:
+        LOGGER.exception("Question verification failed for %s/%s; keeping validated candidates", course_code, source["unit"])
+        return candidates
 
 
 def generate_mock_exam_questions(modules, course_code, course_title, target_count=70, question_types=None):
@@ -219,10 +277,12 @@ def generate_mock_exam_questions(modules, course_code, course_title, target_coun
                 LOGGER.warning("AI provider returned a non-list question payload for %s/%s.", course_code, source["unit"])
                 continue
 
+            batch = []
             for item in proposed:
                 clean = _validate(item, source, seen)
-                if not clean or clean["question_type"] not in allowed_types:
-                    continue
+                if clean and clean["question_type"] in allowed_types:
+                    batch.append(clean)
+            for clean in _verify_questions(batch, source, course_code):
                 current_type_count = sum(q["question_type"] == clean["question_type"] for q in questions)
                 if current_type_count >= type_limits.get(clean["question_type"], 0):
                     continue

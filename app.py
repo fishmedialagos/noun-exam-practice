@@ -1935,6 +1935,43 @@ def _get_or_create_course_mock_exam(course_code, current_user_id=None):
     creator = User.query.filter_by(role='admin').first() or User.query.first()
     creator_id = creator.id if creator else current_user_id
 
+    # Append to the existing mock for this course instead of creating a
+    # duplicate; new questions join the bank and are served shuffled.
+    if existing_exams:
+        target_exam = existing_exams[0]
+        seen_texts = {
+            (q.question_text or '').strip().lower()
+            for q in target_exam.questions.all()
+        }
+        next_order = max([q.order or 0 for q in target_exam.questions.all()] + [0]) + 1
+        added = 0
+        for q_data in gen_questions:
+            key = (q_data['question_text'] or '').strip().lower()
+            if key in seen_texts:
+                continue
+            seen_texts.add(key)
+            db.session.add(Question(
+                exam_id=target_exam.id,
+                question_text=q_data['question_text'],
+                question_type=q_data['question_type'],
+                option_a=q_data.get('option_a'),
+                option_b=q_data.get('option_b'),
+                option_c=q_data.get('option_c'),
+                option_d=q_data.get('option_d'),
+                correct_answer=q_data['correct_answer'],
+                explanation=q_data.get('explanation'),
+                order=next_order
+            ))
+            next_order += 1
+            added += 1
+        target_exam.is_published = True
+        target_exam.total_questions = target_questions
+        for other in existing_exams[1:]:
+            other.is_published = False
+        db.session.commit()
+        app.logger.info('Mock exam %s: appended %s new questions to existing exam %s', code, added, target_exam.id)
+        return target_exam, True
+
     new_exam = Exam(
         title=exam_title,
         description="[AI-QA-V3] Auto-generated mock examination from official NOUN course material; quality-checked.",
@@ -3093,10 +3130,14 @@ def start_exam(exam_id):
         flash('This exam has no questions yet.', 'warning')
         return redirect(url_for('exam_detail', exam_id=exam_id))
     
-    # Create a random order of question IDs for this student attempt
+    # Shuffle the whole question bank and serve a capped subset, so each
+    # attempt gets a fresh set (70 questions, 100 for 3-unit courses) even
+    # when merged duplicates made the bank much larger.
     import random
     q_ids = [q.id for q in questions]
     random.shuffle(q_ids)
+    target = 100 if (exam.credit_units or 2) > 2 else 70
+    q_ids = q_ids[:target]
     
     session['exam_start'] = {
         'exam_id': exam_id,
@@ -3155,6 +3196,12 @@ def submit_exam(exam_id):
     questions = exam.questions.order_by(Question.order, Question.id).all()
     
     exam_start = session.pop('exam_start', None)
+    # Grade only the shuffled subset served for this attempt, not the
+    # whole merged question bank.
+    served_ids = (exam_start or {}).get('question_order')
+    if served_ids:
+        served = set(served_ids)
+        questions = [q for q in questions if q.id in served]
     
     answers = {}
     score = 0
@@ -3212,6 +3259,8 @@ def view_result(attempt_id):
     exam = attempt.exam
     questions = exam.questions.order_by(Question.order, Question.id).all()
     answers = json.loads(attempt.answers) if attempt.answers else {}
+    if answers:
+        questions = [q for q in questions if str(q.id) in answers]
     
     return render_template('student/result.html',
                            attempt=attempt,
