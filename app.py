@@ -418,7 +418,7 @@ def login():
             flash(f'Welcome back, {user.full_name or user.username}!', 'success')
             
             next_page = request.args.get('next')
-            if next_page:
+            if next_page and next_page.startswith('/') and not next_page.startswith('//'):
                 return redirect(next_page)
             
             if user.is_teacher():
@@ -432,43 +432,88 @@ def login():
 
 @app.route('/reset-password', methods=['GET', 'POST'])
 def reset_password():
+    """Secure reset: matric number AND email must match the same account,
+    and the new password is set only through a signed token emailed to
+    that address (requires SMTP_* env vars). Without email configured,
+    students are directed to the admin instead of allowing anyone who
+    knows a matric number to take over the account."""
     if current_user.is_authenticated:
         return redirect(url_for('index'))
-        
-    if request.method == 'POST':
-        identifier = request.form.get('identifier', '').strip()
-        new_password = request.form.get('new_password', '')
-        confirm_password = request.form.get('confirm_password', '')
-        
-        if not identifier or not new_password:
-            flash('Please provide your Matric Number (or Email) and a new password.', 'danger')
+    token = request.args.get('token', '')
+    if token:
+        from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
+        serializer = URLSafeTimedSerializer(app.config['SECRET_KEY'], salt='password-reset')
+        try:
+            user_id = serializer.loads(token, max_age=3600)
+        except (BadSignature, SignatureExpired):
+            flash('This reset link is invalid or has expired. Please request a new one.', 'danger')
             return redirect(url_for('reset_password'))
-            
-        if new_password != confirm_password:
-            flash('Passwords do not match. Please try again.', 'danger')
-            return redirect(url_for('reset_password'))
-            
-        if len(new_password) < 4:
-            flash('Password must be at least 4 characters long.', 'danger')
-            return redirect(url_for('reset_password'))
-            
-        user = User.query.filter(
-            (db.func.lower(User.matric_no) == identifier.lower()) |
-            (db.func.lower(User.username) == identifier.lower()) |
-            (db.func.lower(User.email) == identifier.lower())
-        ).first()
-        
+        user = User.query.get(user_id)
         if not user:
-            flash('No account found with that Matric Number or Email.', 'danger')
+            flash('Account not found.', 'danger')
             return redirect(url_for('reset_password'))
-            
-        user.set_password(new_password)
-        db.session.commit()
-        
-        flash('Password successfully reset! You can now log in with your new password.', 'success')
+        if request.method == 'POST':
+            new_password = request.form.get('new_password', '')
+            confirm_password = request.form.get('confirm_password', '')
+            if len(new_password) < 6:
+                flash('Password must be at least 6 characters long.', 'danger')
+            elif new_password != confirm_password:
+                flash('Passwords do not match. Please try again.', 'danger')
+            else:
+                user.set_password(new_password)
+                db.session.commit()
+                flash('Password successfully reset! You can now log in.', 'success')
+                return redirect(url_for('login'))
+        return render_template('reset_password.html', token_mode=True)
+    if request.method == 'POST':
+        matric = request.form.get('matric_no', '').strip()
+        email = request.form.get('email', '').strip()
+        user = User.query.filter(
+            db.func.lower(User.matric_no) == matric.lower(),
+            db.func.lower(User.email) == email.lower(),
+        ).first() if matric and email else None
+        smtp_host = os.environ.get('SMTP_HOST')
+        if user and smtp_host:
+            from itsdangerous import URLSafeTimedSerializer
+            import smtplib
+            from email.message import EmailMessage
+            serializer = URLSafeTimedSerializer(app.config['SECRET_KEY'], salt='password-reset')
+            reset_link = url_for('reset_password', token=serializer.dumps(user.id), _external=True)
+            msg = EmailMessage()
+            msg['Subject'] = 'NOUN Exam - Password Reset'
+            msg['From'] = os.environ.get('SMTP_FROM', os.environ.get('SMTP_USER', 'no-reply@localhost'))
+            msg['To'] = user.email
+            msg.set_content(f'Use this link within 1 hour to reset your password:\n{reset_link}\n\nIf you did not request this, ignore this email.')
+            try:
+                with smtplib.SMTP(smtp_host, int(os.environ.get('SMTP_PORT', 587)), timeout=15) as server:
+                    server.starttls()
+                    if os.environ.get('SMTP_USER'):
+                        server.login(os.environ['SMTP_USER'], os.environ.get('SMTP_PASSWORD', ''))
+                    server.send_message(msg)
+            except Exception:
+                app.logger.exception('Password reset email failed')
+        # Same message whether or not the account exists.
+        flash('If that matric number and email match an account, a reset link has been sent to the email. '
+              'If you do not receive it, contact the admin for help resetting your password.', 'info')
         return redirect(url_for('login'))
-        
-    return render_template('reset_password.html')
+    return render_template('reset_password.html', token_mode=False)
+
+
+@app.route('/admin/student/<int:user_id>/reset-password', methods=['POST'])
+@login_required
+def admin_reset_student_password(user_id):
+    if not current_user.is_teacher():
+        flash('Access denied.', 'danger')
+        return redirect(url_for('student_dashboard'))
+    user = User.query.get_or_404(user_id)
+    new_password = request.form.get('new_password', '')
+    if len(new_password) < 6:
+        flash('Password must be at least 6 characters long.', 'danger')
+        return redirect(url_for('admin_students'))
+    user.set_password(new_password)
+    db.session.commit()
+    flash(f'Password reset for {user.full_name or user.username}.', 'success')
+    return redirect(url_for('admin_students'))
 
 
 @app.route('/staff/login', methods=['GET', 'POST'])
@@ -492,7 +537,7 @@ def staff_login():
             login_user(user, remember=True)
             flash(f'Welcome back, {user.full_name or user.username}!', 'success')
             next_page = request.args.get('next')
-            if next_page:
+            if next_page and next_page.startswith('/') and not next_page.startswith('//'):
                 return redirect(next_page)
             return redirect(url_for('admin_dashboard'))
         
@@ -1087,10 +1132,36 @@ def _split_modules_units(full_text):
     current_unit = None
     buf = []
 
+    def clean_unit_body(body):
+        # MyLectureTime material standard: main content only. Drop
+        # objectives, self-assessment, TMA, conclusion, summary and
+        # references sections, plus page furniture, so reading pages and
+        # question generation only see teaching content.
+        drop_head = re.compile(
+            r'(?i)^\s*(?:\d+(?:\.\d+)*\s+)?(learning\s+)?objectives?\b'
+            r'|^\s*(?:\d+(?:\.\d+)*\s+)?self[- ]assessment\b'
+            r'|^\s*(?:\d+(?:\.\d+)*\s+)?tutor[- ]marked\b|^\s*TMA\b'
+            r'|^\s*(?:\d+(?:\.\d+)*\s+)?(conclusion|summary|references?|further\s+reading|bibliography)\b'
+            r'|^\s*(?:\d+(?:\.\d+)*\s+)?answers?\s+to\s+(self[- ]assessment|activities)\b')
+        keep_head = re.compile(r'^\s*\d+(?:\.\d+)+\s+[A-Z]')
+        furniture = re.compile(r'(?i)^\s*(page\s+)?\d{1,4}\s*$|^\s*[A-Z]{2,4}\s?\d{3}\s*$')
+        out, dropping = [], False
+        for line in str(body or '').split('\n'):
+            stripped = line.strip()
+            if drop_head.search(stripped) and len(stripped) < 90:
+                dropping = True
+                continue
+            if dropping and keep_head.search(stripped) and not drop_head.search(stripped):
+                dropping = False
+            if dropping or furniture.match(stripped):
+                continue
+            out.append(line)
+        return re.sub(r'\n{3,}', '\n\n', '\n'.join(out)).strip()
+
     def flush_unit():
         nonlocal current_unit, buf
         if current_unit is not None:
-            current_unit['body'] = '\n'.join(buf).strip()
+            current_unit['body'] = clean_unit_body('\n'.join(buf))
             current_mod['units'].append(current_unit)
             current_unit = None
             buf = []
@@ -3220,7 +3291,9 @@ def submit_exam(exam_id):
                 if selected.upper() == q.correct_answer.upper():
                     score += 1
     
-    total = len(questions)
+    # Essay questions cannot be auto-graded; exclude them from the score
+    # total so essay exams do not always report 0%.
+    total = sum(1 for q in questions if q.question_type in ('mcq', 'fill'))
     percentage = (score / total * 100) if total > 0 else 0
     
     # Calculate time taken
@@ -3242,7 +3315,10 @@ def submit_exam(exam_id):
     db.session.add(attempt)
     db.session.commit()
     
-    flash(f'Exam submitted! You scored {score}/{total} ({percentage:.1f}%)', 'success')
+    if total:
+        flash(f'Exam submitted! You scored {score}/{total} ({percentage:.1f}%)', 'success')
+    else:
+        flash('Exam submitted! Essay answers are saved for review.', 'success')
     return redirect(url_for('view_result', attempt_id=attempt.id))
 
 
@@ -4510,4 +4586,4 @@ if __name__ == '__main__':
     print("   Admin   → admin / admin123")
     print("   Teacher → teacher1 / teacher123")
     print("   (Register as student from the website)\n")
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    app.run(debug=os.environ.get('FLASK_DEBUG') == '1', host='0.0.0.0', port=int(os.environ.get('PORT', 5000)))
