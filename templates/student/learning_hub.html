@@ -5,6 +5,55 @@
   <h2><i class="bi bi-mortarboard text-success me-2"></i>MyLectureTime</h2>
   <p class="text-muted">Organise your courses and create small, achievable study tasks. Your progress is saved to your account.</p>
 </div>
+<div class="card border-0 shadow-sm mb-4" style="background:#0b3d24;color:#fff;">
+  <div class="card-body p-4">
+    <div class="small" style="opacity:.85;">Mr Fish 🎓 • Miss Bella 🎓</div>
+    <h3 class="fw-bold mt-1 mb-1">Find your course. Learn unit by unit.</h3>
+    <p class="mb-3" style="opacity:.9;">Your lecturer teaches each unit step by step, answers your questions, quizzes you — then practice exam questions when you're ready.</p>
+    <form method="post" action="{{ url_for('open_study_course') }}">
+      <div class="position-relative">
+        <div class="input-group input-group-lg">
+          <span class="input-group-text bg-white"><i class="bi bi-search text-success"></i></span>
+          <input class="form-control" id="mltSearch" name="course_code" autocomplete="off" required
+                 placeholder="Type course code e.g. GST101">
+          <button class="btn" style="background:#e8b400;color:#1a1a1a;font-weight:700;">Start Learning</button>
+        </div>
+        <div id="mltDropdown" class="list-group position-absolute w-100 shadow" style="z-index:1050;display:none;"></div>
+      </div>
+    </form>
+    <div class="d-flex flex-wrap gap-2 mt-3">
+      {% for code in ['GST101','GST102','CIT101','ENG101','MTH101','BIO101'] %}
+      <form method="post" action="{{ url_for('open_study_course') }}" class="d-inline">
+        <input type="hidden" name="course_code" value="{{ code }}">
+        <button class="btn btn-sm btn-outline-light rounded-pill">{{ code }}</button>
+      </form>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var input=document.getElementById('mltSearch'), box=document.getElementById('mltDropdown'), timer=null;
+  input.addEventListener('input',function(){
+    clearTimeout(timer); var q=input.value.trim();
+    if(q.length<2){box.style.display='none';return;}
+    timer=setTimeout(function(){
+      fetch('/api/materials/search?q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(items){
+        if(!items.length){box.style.display='none';return;}
+        box.innerHTML=items.map(function(c){
+          return '<button type="button" class="list-group-item list-group-item-action py-2 text-start" data-code="'+c.course_code+'">'
+            +'<strong>'+c.course_code+'</strong> <span class="text-muted small">'+c.title+'</span></button>';
+        }).join('');
+        box.style.display='block';
+        box.querySelectorAll('[data-code]').forEach(function(b){
+          b.onclick=function(){ input.value=b.dataset.code; box.style.display='none'; input.form.submit(); };
+        });
+      }).catch(function(){box.style.display='none';});
+    },250);
+  });
+  document.addEventListener('click',function(e){ if(!box.contains(e.target)&&e.target!==input) box.style.display='none'; });
+})();
+</script>
 <div class="row g-3 mb-4">
   <div class="col-sm-6"><div class="card h-100"><div class="card-body"><small class="text-muted">Pending tasks</small><h2>{{ pending_count }}</h2></div></div></div>
   <div class="col-sm-6"><div class="card h-100"><div class="card-body"><small class="text-muted">Completed tasks</small><h2 class="text-success">{{ completed_count }}</h2></div></div></div>
@@ -14,8 +63,8 @@
   <div class="card mb-3"><div class="card-header">Add a course to my plan</div><div class="card-body">
    <form method="post" action="{{ url_for('add_study_course') }}">
     <div class="mb-3"><label class="form-label" for="learningCourseSearch">Search course by code or title</label>
-      <input class="form-control" id="learningCourseSearch" name="course_code" list="learningCourseCatalogue" placeholder="Type e.g. CIT237 or Operating Systems" required autocomplete="off" maxlength="30">
-      <datalist id="learningCourseCatalogue">{% for code, title in course_catalogue.items() %}<option value="{{ code }}" label="{{ title }}"></option>{% endfor %}</datalist>
+      <input class="form-control" id="learningCourseSearch" name="course_code" placeholder="Type e.g. CIT237 or Operating Systems" required autocomplete="off" maxlength="30">
+      
       <div class="form-text">Start typing and select a course code from the catalogue suggestions.</div>
     </div>
     <button class="btn btn-noun w-100">Add Course</button>

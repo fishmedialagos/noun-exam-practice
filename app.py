@@ -2634,7 +2634,9 @@ def learning_unit_tutor(course_id, unit_number):
 @app.route('/learning/revision-centre')
 @login_required
 def student_revision_centre():
-    """Show an actionable, student-specific revision plan from recorded learning activity."""
+    """Revision Centre retired: MyLectureTime covers revision; send students there."""
+    return redirect(url_for('learning_hub'))
+    # (legacy body below kept unreachable for reference)
     if current_user.is_teacher():
         return redirect(url_for('admin_learning_dashboard'))
 
@@ -3190,6 +3192,24 @@ def add_study_course():
         db.session.commit()
         flash(f'{code} added to your learning plan.', 'success')
     return redirect(url_for('learning_hub'))
+
+
+@app.route('/learning/course/open', methods=['POST'])
+@login_required
+def open_study_course():
+    """MyLectureTime: tap a course, it is added and the classroom opens."""
+    code = (request.form.get('course_code') or '').strip().upper().replace(' ', '')
+    catalogue = load_learning_course_catalogue()
+    if code not in catalogue:
+        flash('Please choose a course from the suggestions.', 'warning')
+        return redirect(url_for('learning_hub'))
+    course = StudyCourse.query.filter_by(user_id=current_user.id, course_code=code).first()
+    if not course:
+        course = StudyCourse(user_id=current_user.id, course_code=code,
+                             course_title=catalogue.get(code, ''))
+        db.session.add(course)
+        db.session.commit()
+    return redirect(url_for('learning_classroom', course_id=course.id))
 
 
 @app.route('/learning/task/add', methods=['POST'])
