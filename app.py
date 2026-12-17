@@ -55,6 +55,43 @@ def load_learning_course_catalogue():
     return catalogue
 
 
+_COURSE_UNITS_CACHE = None
+MAX_SEMESTER_UNITS = 24
+
+def _course_units_map():
+    """Credit units per course code from the semester (Read Ahead) lists."""
+    global _COURSE_UNITS_CACHE
+    if _COURSE_UNITS_CACHE is not None:
+        return _COURSE_UNITS_CACHE
+    units = {}
+    try:
+        path = os.path.join(os.path.dirname(__file__), 'static', 'read-ahead.json')
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+        for faculty in data.get('faculties', []):
+            for programme in faculty.get('programmes', []):
+                for level in programme.get('levels', []):
+                    for semester in level.get('semesters', []):
+                        for course in semester.get('courses', []):
+                            code = str(course.get('code', '')).strip().upper().replace(' ', '')
+                            try:
+                                value = int(course.get('units') or 2)
+                            except (TypeError, ValueError):
+                                value = 2
+                            if code:
+                                units[code] = max(units.get(code, 0), value)
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    _COURSE_UNITS_CACHE = units
+    return units
+
+def _student_total_units(user_id, extra_codes=()):
+    units = _course_units_map()
+    codes = {c.course_code for c in StudyCourse.query.filter_by(user_id=user_id).all()}
+    codes.update(extra_codes)
+    return sum(units.get(code, 2) for code in codes)
+
+
 app = Flask(__name__)
 app.config.from_object(Config)
 app.config['MAX_CONTENT_LENGTH'] = 15 * 1024 * 1024
@@ -2276,6 +2313,7 @@ def student_dashboard():
                            avg_score=round(avg_score, 1),
                            my_courses=my_courses,
                            best_score=round(best_score),
+                           total_units=_student_total_units(current_user.id),
                            is_new_student=not my_courses)
 
 
@@ -3245,10 +3283,18 @@ def open_study_course():
         return redirect(url_for('learning_hub'))
     course = StudyCourse.query.filter_by(user_id=current_user.id, course_code=code).first()
     if not course:
+        total = _student_total_units(current_user.id)
+        course_units = _course_units_map().get(code, 2)
+        if total + course_units > MAX_SEMESTER_UNITS:
+            flash(f'{code} ({course_units} units) would take you to {total + course_units} units. '
+                  f'The university limit is {MAX_SEMESTER_UNITS} units per semester — '
+                  'remove a course first if you want to swap.', 'warning')
+            return redirect(url_for('learning_hub'))
         course = StudyCourse(user_id=current_user.id, course_code=code,
                              course_title=catalogue.get(code, ''))
         db.session.add(course)
         db.session.commit()
+        flash(f'{code} added to MyLectureTime. Total: {total + course_units} of {MAX_SEMESTER_UNITS} units.', 'success')
     return redirect(url_for('learning_classroom', course_id=course.id))
 
 
@@ -3258,15 +3304,25 @@ def add_many_study_courses():
     """Add all semester courses at once to My courses."""
     codes = [c.strip().upper().replace(' ', '') for c in request.form.getlist('course_codes')]
     catalogue = load_learning_course_catalogue()
-    added = 0
+    units_map = _course_units_map()
+    total = _student_total_units(current_user.id)
+    added, skipped = 0, []
     for code in codes:
         if code in catalogue and not StudyCourse.query.filter_by(
                 user_id=current_user.id, course_code=code).first():
+            course_units = units_map.get(code, 2)
+            if total + course_units > MAX_SEMESTER_UNITS:
+                skipped.append(code)
+                continue
             db.session.add(StudyCourse(user_id=current_user.id, course_code=code,
                                        course_title=catalogue.get(code, '')))
+            total += course_units
             added += 1
     db.session.commit()
-    flash(f'{added} semester course(s) added to My courses.', 'success')
+    flash(f'{added} semester course(s) added to My courses. Total: {total} of {MAX_SEMESTER_UNITS} units.', 'success')
+    if skipped:
+        flash('Not added (24-unit semester limit): ' + ', '.join(skipped) +
+              '. Untick a course first if you want to swap.', 'warning')
     return redirect(url_for('learning_hub'))
 
 
@@ -3342,6 +3398,9 @@ def exam_list():
     search = request.args.get('search', '').strip()
     
     query = Exam.query.filter_by(is_published=True)
+    if not current_user.is_teacher():
+        picked = [c.course_code for c in StudyCourse.query.filter_by(user_id=current_user.id).all()]
+        query = query.filter(Exam.course_code.in_(picked)) if picked else query.filter(db.false())
     
     if faculty:
         query = query.filter_by(faculty=faculty)

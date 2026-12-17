@@ -108,7 +108,7 @@
 <a href="{{ url_for('learning_hub') }}" class="btn w-100 py-3 mb-3 fw-bold fs-5" style="background:#e8b400;color:#1a1a1a;">📚 See my semester courses</a>
 <div class="row g-3 mb-3">
   <div class="col-4"><a class="card h-100 text-decoration-none text-dark shadow-sm" href="{{ url_for('learning_hub') }}"><div class="card-body"><div class="fs-3">🎓</div><div class="fw-bold">Start Learning</div><small class="text-muted">Mr Fish / Miss Bella</small></div></a></div>
-  <div class="col-4"><a class="card h-100 text-decoration-none text-dark shadow-sm" href="{{ url_for('learning_hub') }}"><div class="card-body"><div class="fs-3">📚</div><div class="fw-bold">My Semester</div><small class="text-muted"><strong>{{ my_courses|length }} courses</strong> this semester</small></div></a></div>
+  <div class="col-4"><a class="card h-100 text-decoration-none text-dark shadow-sm" href="{{ url_for('learning_hub') }}"><div class="card-body"><div class="fs-3">📚</div><div class="fw-bold">My Semester</div><small class="text-muted"><strong>{{ my_courses|length }} courses</strong> • {{ total_units }}/24 units</small></div></a></div>
   <div class="col-4"><a class="card h-100 text-decoration-none text-dark shadow-sm" href="{{ url_for('my_results') }}"><div class="card-body"><div class="fs-3">🏆</div><div class="fw-bold">My Results</div><small class="text-muted">Scores &amp; review</small></div></a></div>
 </div>
 
