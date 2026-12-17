@@ -960,7 +960,7 @@ def _resolve_material(course_code):
 
     cache_dir = os.path.join(app.root_path, 'static', 'materials_cache')
     os.makedirs(cache_dir, exist_ok=True)
-    cache_pdf = os.path.join(cache_dir, f"{code}.pdf")
+    cache_pdf = os.path.join(cache_dir, f"{code}-v2.pdf")
     if not local_path and os.path.exists(cache_pdf) and os.path.getsize(cache_pdf) > 1000:
         local_path = cache_pdf
 
@@ -980,14 +980,12 @@ def _resolve_material(course_code):
     if matched_url:
         candidates.append(matched_url)
     candidates.extend([
-        f"https://nounupdate.com/file-course-materials/{code}.pdf",
-        f"https://nounupdate.com/file-course-materials/{code}_0.pdf",
-    ])
-    candidates.extend([
         f"https://nou.edu.ng/coursewarecontent/{code}.pdf",
         f"https://nou.edu.ng/coursewarecontent/{code}_0.pdf",
         f"https://www.nou.edu.ng/coursewarecontent/{code}.pdf",
         f"https://www.nou.edu.ng/coursewarecontent/{code}_0.pdf",
+        f"https://nounupdate.com/file-course-materials/{code}.pdf",
+        f"https://nounupdate.com/file-course-materials/{code}_0.pdf",
     ])
     seen, urls = set(), []
     for u in candidates:
@@ -1043,7 +1041,7 @@ def _fetch_and_cache_pdf(code, urls):
     import requests as http_requests
 
     cache_dir = os.path.join(app.root_path, 'static', 'materials_cache')
-    cache_pdf = os.path.join(cache_dir, f"{code}.pdf")
+    cache_pdf = os.path.join(cache_dir, f"{code}-v2.pdf")
 
     # Recreate cache directory every time this routine runs (Render instances
     # and concurrent requests can leave transient directories missing).
@@ -1066,13 +1064,15 @@ def _fetch_and_cache_pdf(code, urls):
         except OSError:
             pass
 
-    discovered, _ = _discover_nounupdate_pdf(code)
+    # Official NOUN material first (correct module/unit structure);
+    # nounupdate is only a fallback when NOUN has no file.
     all_urls = []
-    if discovered:
-        all_urls.append(discovered)
     for u in urls or []:
         if u and u not in all_urls:
             all_urls.append(u)
+    discovered, _ = _discover_nounupdate_pdf(code)
+    if discovered and discovered not in all_urls:
+        all_urls.append(discovered)
 
     headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -2309,7 +2309,7 @@ def _learning_reading_blocks(raw_text):
 
 _LEARNING_UNITS_MEMORY_CACHE = OrderedDict()
 _LEARNING_UNITS_MEMORY_LIMIT = 6
-_LEARNING_UNITS_CACHE_VERSION = 2
+_LEARNING_UNITS_CACHE_VERSION = 3
 
 
 def _learning_units_for_course(course):
