@@ -3212,6 +3212,24 @@ def open_study_course():
     return redirect(url_for('learning_classroom', course_id=course.id))
 
 
+@app.route('/learning/courses/add-many', methods=['POST'])
+@login_required
+def add_many_study_courses():
+    """Add all semester courses at once to My courses."""
+    codes = [c.strip().upper().replace(' ', '') for c in request.form.getlist('course_codes')]
+    catalogue = load_learning_course_catalogue()
+    added = 0
+    for code in codes:
+        if code in catalogue and not StudyCourse.query.filter_by(
+                user_id=current_user.id, course_code=code).first():
+            db.session.add(StudyCourse(user_id=current_user.id, course_code=code,
+                                       course_title=catalogue.get(code, '')))
+            added += 1
+    db.session.commit()
+    flash(f'{added} semester course(s) added to My courses.', 'success')
+    return redirect(url_for('learning_hub'))
+
+
 @app.route('/learning/task/add', methods=['POST'])
 @login_required
 def add_study_task():

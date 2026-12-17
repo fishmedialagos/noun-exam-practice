@@ -84,12 +84,70 @@
   {% endif %}
  </div>
  <div class="col-lg-8">
+   <div class="card mb-3"><div class="card-header fw-semibold"><i class="bi bi-calendar3 text-success me-1"></i>See my semester courses</div><div class="card-body">
+    <div class="row g-2">
+      <div class="col-6"><select class="form-select" id="raFaculty"><option value="">Select Faculty</option></select></div>
+      <div class="col-6"><select class="form-select" id="raProgramme"><option value="">Select Programme</option></select></div>
+      <div class="col-6"><select class="form-select" id="raLevel"><option value="">Select Level</option></select></div>
+      <div class="col-6"><select class="form-select" id="raSemester"><option value="">Select Semester</option></select></div>
+    </div>
+    <p class="small text-muted mt-2 mb-2" id="raSummary">Select your faculty, programme, level and semester to see your courses. Confirm on your NOUN portal.</p>
+    <div id="raList"></div>
+   </div></div>
+<script>
+(function(){
+  var data=null, F=document.getElementById('raFaculty'), P=document.getElementById('raProgramme'),
+      L=document.getElementById('raLevel'), S=document.getElementById('raSemester'),
+      list=document.getElementById('raList'), sum=document.getElementById('raSummary');
+  function esc(x){return String(x||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function fill(sel, items, label){ sel.innerHTML='<option value="">'+label+'</option>'+items.map(function(x,i){return '<option value="'+i+'">'+esc(x)+'</option>';}).join(''); }
+  fetch('/static/read-ahead.json').then(function(r){return r.json();}).then(function(d){
+    data=d; fill(F, d.faculties.map(function(f){return f.faculty;}), 'Select Faculty');
+  }).catch(function(){ sum.textContent='Could not load semester course lists.'; });
+  F.onchange=function(){ list.innerHTML=''; if(F.value==='')return;
+    fill(P, data.faculties[F.value].programmes.map(function(p){return p.name;}), 'Select Programme');
+    fill(L, [], 'Select Level'); fill(S, [], 'Select Semester'); };
+  P.onchange=function(){ list.innerHTML=''; if(P.value==='')return;
+    fill(L, data.faculties[F.value].programmes[P.value].levels.map(function(l){return l.level+' level';}), 'Select Level');
+    fill(S, [], 'Select Semester'); };
+  L.onchange=function(){ list.innerHTML=''; if(L.value==='')return;
+    fill(S, data.faculties[F.value].programmes[P.value].levels[L.value].semesters.map(function(s){
+      return (s.semester===1?'First':s.semester===2?'Second':'Semester '+s.semester)+' semester';}), 'Select Semester'); };
+  S.onchange=function(){
+    if(S.value===''){list.innerHTML='';return;}
+    var courses=data.faculties[F.value].programmes[P.value].levels[L.value].semesters[S.value].courses;
+    sum.textContent=courses.length+' courses this semester. Tap a course to start learning, or add them all to My courses.';
+    var html='<form method="post" action="/learning/courses/add-many">';
+    courses.forEach(function(c){ html+='<input type="hidden" name="course_codes" value="'+esc(c.code)+'">'; });
+    html+='<button class="btn btn-noun w-100 mb-2"><i class="bi bi-plus-circle me-1"></i>Add all to My courses</button></form>';
+    html+='<div class="d-grid gap-2">'+courses.map(function(c){
+      return '<div class="border rounded p-3">'
+        +'<div class="d-flex justify-content-between align-items-start gap-2"><div>'
+        +'<strong>'+esc(c.code)+'</strong> <span class="text-muted small">'+esc(c.title)+'</span>'
+        +'<div class="small text-muted">'+esc(c.units||'')+' unit(s)'+(c.status?' • '+esc(c.status):'')+'</div></div>'
+        +'<a class="btn btn-sm btn-outline-secondary" title="Download material" target="_blank" href="/materials/download/'+esc(c.code)+'?action=download"><i class="bi bi-download"></i></a></div>'
+        +'<div class="d-grid gap-2 mt-2" style="grid-template-columns:1fr 1fr;display:grid;">'
+        +'<form method="post" action="/learning/course/open"><input type="hidden" name="course_code" value="'+esc(c.code)+'">'
+        +'<button class="btn btn-noun w-100">🎓 Start Learning</button></form>'
+        +'<a class="btn w-100" style="background:#e8b400;color:#1a1a1a;font-weight:700;" href="/materials/'+esc(c.code)+'/mock">📝 Practice Exam</a>'
+        +'</div></div>';
+    }).join('')+'</div>';
+    list.innerHTML=html;
+  };
+})();
+</script>
   {% if not courses %}
    <div class="card"><div class="card-body text-center py-5"><i class="bi bi-journal-plus display-4 text-success"></i><h4 class="mt-3">Start with your courses</h4><p class="text-muted">Add the courses you want to study this semester. Then create manageable study tasks.</p></div></div>
   {% else %}
    <div class="card mb-3"><div class="card-header">My courses</div><div class="card-body"><div class="row g-2">
-    {% for c in courses %}<div class="col-md-6"><div class="border rounded p-3 d-flex justify-content-between align-items-start"><div><strong><a href="{{ url_for('learning_classroom', course_id=c.id) }}">{{ c.course_code }}</a></strong><div class="text-muted small">{{ c.course_title or 'Course added to study plan' }}</div><small>{{ c.tasks.count() }} tasks</small></div><form method="post" action="{{ url_for('delete_study_course', course_id=c.id) }}" onsubmit="return confirm('Remove this course and its tasks?')"><button class="btn btn-sm btn-outline-danger" title="Remove"><i class="bi bi-trash"></i></button></form></div></div>{% endfor %}
+    {% for c in courses %}<div class="col-md-6"><div class="border rounded p-3 d-flex justify-content-between align-items-start"><div><strong><a href="{{ url_for('learning_classroom', course_id=c.id) }}">{{ c.course_code }}</a></strong><div class="text-muted small">{{ c.course_title or 'Course added to study plan' }}</div><small>{{ c.tasks.count() }} tasks</small>
+     <div class="d-flex gap-1 mt-2 flex-wrap">
+       <a class="btn btn-sm btn-noun" href="{{ url_for('learning_classroom', course_id=c.id) }}">🎓 Start Learning</a>
+       <a class="btn btn-sm" style="background:#e8b400;color:#1a1a1a;font-weight:700;" href="{{ url_for('launch_course_mock_exam', course_code=c.course_code) }}">📝 Practice Exam</a>
+       <a class="btn btn-sm btn-outline-secondary" title="Download material" target="_blank" href="{{ url_for('download_material', course_code=c.course_code, action='download') }}"><i class="bi bi-download"></i></a>
+     </div></div><form method="post" action="{{ url_for('delete_study_course', course_id=c.id) }}" onsubmit="return confirm('Remove this course and its tasks?')"><button class="btn btn-sm btn-outline-danger" title="Remove"><i class="bi bi-trash"></i></button></form></div></div>{% endfor %}
    </div></div></div>
+
    <div class="card"><div class="card-header">My study tasks</div><div class="card-body">
     {% if tasks %}<div class="list-group list-group-flush">
      {% for task in tasks %}<div class="list-group-item px-0"><div class="d-flex align-items-start gap-3">
