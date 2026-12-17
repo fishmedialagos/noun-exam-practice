@@ -1,112 +1,153 @@
 {% extends "base.html" %}
-
-{% block title %}Dashboard - NOUN Exam Mock{% endblock %}
-
+{% block title %}Home - NOUN Exam{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <div>
-        <h2 class="mb-0">Hello, {{ current_user.full_name or current_user.username }}!</h2>
-        <p class="text-muted mb-0">Ready to practice today?</p>
+<div class="rounded-4 p-4 mb-3 text-white shadow-sm" style="background:#0b3d24;">
+  <div class="small" style="opacity:.85;">NOUN Exam • MyLectureTime</div>
+  <h2 class="fw-bold mt-1 mb-1">Welcome back, {{ (current_user.full_name or current_user.username).split()[0] }} 👋</h2>
+  <p class="mb-3" style="opacity:.9;">Learn unit by unit with Mr Fish or Miss Bella. Practise like the real exam.</p>
+  <form method="post" action="{{ url_for('open_study_course') }}">
+    <div class="position-relative">
+      <div class="input-group input-group-lg">
+        <span class="input-group-text bg-white"><i class="bi bi-search text-success"></i></span>
+        <input class="form-control" id="dashSearch" name="course_code" autocomplete="off" required placeholder="Search course e.g. GST101">
+        <button class="btn btn-light fw-bold">Start</button>
+      </div>
+      <div id="dashDropdown" class="list-group position-absolute w-100 shadow" style="z-index:1050;display:none;"></div>
     </div>
-    <a href="{{ url_for('exam_list') }}" class="btn btn-noun">
-        <i class="bi bi-search me-1"></i>Browse Exams
-    </a>
+  </form>
+</div>
+<script>
+(function(){
+  var input=document.getElementById('dashSearch'), box=document.getElementById('dashDropdown'), timer=null;
+  input.addEventListener('input',function(){
+    clearTimeout(timer); var q=input.value.trim();
+    if(q.length<2){box.style.display='none';return;}
+    timer=setTimeout(function(){
+      fetch('/api/materials/search?q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(items){
+        if(!items.length){box.style.display='none';return;}
+        box.innerHTML=items.map(function(c){
+          return '<button type="button" class="list-group-item list-group-item-action py-2 text-start" data-code="'+c.course_code+'"><strong>'+c.course_code+'</strong> <span class="text-muted small">'+c.title+'</span></button>';
+        }).join('');
+        box.style.display='block';
+        box.querySelectorAll('[data-code]').forEach(function(b){ b.onclick=function(){ input.value=b.dataset.code; box.style.display='none'; input.form.submit(); }; });
+      }).catch(function(){box.style.display='none';});
+    },250);
+  });
+  document.addEventListener('click',function(e){ if(!box.contains(e.target)&&e.target!==input) box.style.display='none'; });
+})();
+</script>
+
+{% if is_new_student %}
+<div class="alert border-0 shadow-sm" style="background:#fff8e1;">
+  <strong>First, tell us your semester 🎓</strong>
+  <div class="small text-muted">Select your Faculty, Programme, Level and Semester below. Tick the courses you registered (untick any you didn't, tick your electives), then Add selected. Carryover or pending course? Search its code above to add it.</div>
+</div>
+   <div class="card mb-3 border-0 shadow-sm" style="background:#0b3d24;color:#fff;"><div class="card-header fw-semibold border-0" style="background:transparent;color:#fff;"><i class="bi bi-calendar3 me-1" style="color:#e8b400;"></i>See my semester courses</div><div class="card-body">
+    <div class="row g-2">
+      <div class="col-6"><select class="form-select" id="raFaculty"><option value="">Select Faculty</option></select></div>
+      <div class="col-6"><select class="form-select" id="raProgramme"><option value="">Select Programme</option></select></div>
+      <div class="col-6"><select class="form-select" id="raLevel"><option value="">Select Level</option></select></div>
+      <div class="col-6"><select class="form-select" id="raSemester"><option value="">Select Semester</option></select></div>
+    </div>
+    <p class="small mt-2 mb-2" style="opacity:.85;" id="raSummary">Select your faculty, programme, level and semester to see your courses. Confirm on your NOUN portal.</p>
+    <div id="raList"></div>
+   </div></div>
+<script>
+(function(){
+  var data=null, F=document.getElementById('raFaculty'), P=document.getElementById('raProgramme'),
+      L=document.getElementById('raLevel'), S=document.getElementById('raSemester'),
+      list=document.getElementById('raList'), sum=document.getElementById('raSummary');
+  function esc(x){return String(x||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function fill(sel, items, label){ sel.innerHTML='<option value="">'+label+'</option>'+items.map(function(x,i){return '<option value="'+i+'">'+esc(x)+'</option>';}).join(''); }
+  fetch('/static/read-ahead.json').then(function(r){return r.json();}).then(function(d){
+    data=d; fill(F, d.faculties.map(function(f){return f.faculty;}), 'Select Faculty');
+  }).catch(function(){ sum.textContent='Could not load semester course lists.'; });
+  F.onchange=function(){ list.innerHTML=''; if(F.value==='')return;
+    fill(P, data.faculties[F.value].programmes.map(function(p){return p.name;}), 'Select Programme');
+    fill(L, [], 'Select Level'); fill(S, [], 'Select Semester'); };
+  P.onchange=function(){ list.innerHTML=''; if(P.value==='')return;
+    fill(L, data.faculties[F.value].programmes[P.value].levels.map(function(l){return l.level+' level';}), 'Select Level');
+    fill(S, [], 'Select Semester'); };
+  L.onchange=function(){ list.innerHTML=''; if(L.value==='')return;
+    fill(S, data.faculties[F.value].programmes[P.value].levels[L.value].semesters.map(function(s){
+      return (s.semester===1?'First':s.semester===2?'Second':'Semester '+s.semester)+' semester';}), 'Select Semester'); };
+  S.onchange=function(){
+    if(S.value===''){list.innerHTML='';return;}
+    var courses=data.faculties[F.value].programmes[P.value].levels[L.value].semesters[S.value].courses;
+    sum.textContent=courses.length+' courses this semester. Compulsory courses are ticked; tick the elective(s) you picked, then add selected.';
+    var html='<form method="post" action="/learning/courses/add-many" id="raAddForm"></form>'
+      +'<button form="raAddForm" class="btn w-100 mb-2" style="background:#e8b400;color:#1a1a1a;font-weight:700;"><i class="bi bi-plus-circle me-1"></i>Add selected to My courses</button>';
+    html+='<div class="d-grid gap-2">'+courses.map(function(c){
+      var elective=(c.status||'').toUpperCase().indexOf('E')===0;
+      return '<div class="border rounded p-3 bg-white text-dark">'
+        +'<div class="form-check mb-2"><input form="raAddForm" class="form-check-input" type="checkbox" name="course_codes" value="'+esc(c.code)+'" id="ra-'+esc(c.code)+'"'+(elective?'':' checked')+'>'
+        +'<label class="form-check-label small fw-semibold" for="ra-'+esc(c.code)+'">'+(elective?'Elective — tick if you picked it':'Compulsory')+'</label></div>'
+        +'<div class="d-flex justify-content-between align-items-start gap-2"><div>'
+        +'<strong>'+esc(c.code)+'</strong> <span class="text-muted small">'+esc(c.title)+'</span>'
+        +'<div class="small text-muted">'+esc(c.units||'')+' unit(s)'+(c.status?' • '+esc(c.status):'')+'</div></div>'
+        +'<a class="btn btn-sm btn-outline-secondary" title="Download material" target="_blank" href="/materials/download/'+esc(c.code)+'?action=download"><i class="bi bi-download"></i></a></div>'
+        +'<div class="d-grid gap-2 mt-2" style="grid-template-columns:1fr 1fr;display:grid;">'
+        +'<form method="post" action="/learning/course/open"><input type="hidden" name="course_code" value="'+esc(c.code)+'">'
+        +'<button class="btn btn-noun w-100">🎓 Start Learning</button></form>'
+        +'<a class="btn w-100" style="background:#e8b400;color:#1a1a1a;font-weight:700;" href="/materials/'+esc(c.code)+'/mock">📝 Practice Exam</a>'
+        +'</div></div>';
+    }).join('')+'</div>';
+    list.innerHTML=html;
+  };
+})();
+</script>
+
+{% else %}
+<a href="{{ url_for('learning_hub') }}" class="btn w-100 py-3 mb-3 fw-bold fs-5" style="background:#e8b400;color:#1a1a1a;">📚 See my semester courses</a>
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><a class="card h-100 text-decoration-none text-dark shadow-sm" href="{{ url_for('learning_hub') }}"><div class="card-body"><div class="fs-3">🎓</div><div class="fw-bold">Start Learning</div><small class="text-muted">Mr Fish / Miss Bella</small></div></a></div>
+  <div class="col-6 col-lg-3"><a class="card h-100 text-decoration-none text-dark shadow-sm" href="{{ url_for('exam_list') }}"><div class="card-body"><div class="fs-3">📝</div><div class="fw-bold">Practice Exam</div><small class="text-muted">70 shuffled questions</small></div></a></div>
+  <div class="col-6 col-lg-3"><a class="card h-100 text-decoration-none text-dark shadow-sm" href="{{ url_for('learning_hub') }}"><div class="card-body"><div class="fs-3">📚</div><div class="fw-bold">My Semester</div><small class="text-muted"><strong>{{ my_courses|length }} courses</strong> this semester</small></div></a></div>
+  <div class="col-6 col-lg-3"><a class="card h-100 text-decoration-none text-dark shadow-sm" href="{{ url_for('my_results') }}"><div class="card-body"><div class="fs-3">🏆</div><div class="fw-bold">My Results</div><small class="text-muted">Scores &amp; review</small></div></a></div>
 </div>
 
-<div class="card mb-4 border-success">
-    <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-        <div><h5 class="mb-1"><i class="bi bi-journal-bookmark text-success me-2"></i>MyLectureTime</h5>
-        <p class="text-muted mb-0">Learn unit by unit with Mr Fish or Miss Bella, set study tasks and track your progress.</p></div>
-        <a href="{{ url_for('learning_hub') }}" class="btn btn-noun">Open MyLectureTime</a>
+<div class="row g-3">
+ <div class="col-lg-8">
+  <div class="card shadow-sm mb-3"><div class="card-body">
+    <h5 class="fw-bold">Continue learning</h5>
+    {% for c in my_courses[:5] %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 border-bottom">
+      <div><strong>{{ c.course_code }}</strong> <span class="text-muted small">{{ c.course_title or '' }}</span></div>
+      <div class="d-flex gap-1">
+        <a class="btn btn-sm btn-noun" href="{{ url_for('learning_classroom', course_id=c.id) }}">🎓 Continue</a>
+        <a class="btn btn-sm fw-bold" style="background:#e8b400;color:#1a1a1a;" href="{{ url_for('launch_course_mock_exam', course_code=c.course_code) }}">📝 Practice</a>
+        <a class="btn btn-sm btn-outline-secondary" title="Download material" target="_blank" href="{{ url_for('download_material', course_code=c.course_code, action='download') }}"><i class="bi bi-download"></i></a>
+      </div>
     </div>
+    {% endfor %}
+    <div class="mt-3">
+      <label class="form-label fw-semibold small">Carryover or pending course? Add it:</label>
+      <form method="post" action="{{ url_for('open_study_course') }}" class="input-group">
+        <input class="form-control" name="course_code" placeholder="Type course code e.g. ACC203" required autocomplete="off">
+        <button class="btn btn-noun">Add course</button>
+      </form>
+    </div>
+  </div></div>
+ </div>
+ <div class="col-lg-4">
+  <div class="row g-2 mb-3">
+    <div class="col-4"><div class="card text-center shadow-sm"><div class="card-body py-3"><strong class="fs-5">{{ my_courses|length }}</strong><div class="small text-muted">My courses</div></div></div></div>
+    <div class="col-4"><div class="card text-center shadow-sm"><div class="card-body py-3"><strong class="fs-5">{{ total_attempts }}</strong><div class="small text-muted">Attempts</div></div></div></div>
+    <div class="col-4"><div class="card text-center shadow-sm"><div class="card-body py-3"><strong class="fs-5">{{ best_score }}%</strong><div class="small text-muted">Best score</div></div></div></div>
+  </div>
+  <a class="card text-decoration-none text-dark shadow-sm mb-3" href="{{ url_for('whatsapp_reminder_settings') }}"><div class="card-body">🔔 <strong>Study reminders</strong><div class="small text-muted">Free email — pick your time</div></div></a>
+  <div class="card shadow-sm text-white" style="background:#0b3d24;"><div class="card-body">🎓 <strong>Mr Fish / Miss Bella</strong><div class="small" style="opacity:.85;">Ask questions inside every lesson</div></div></div>
+ </div>
 </div>
-<div class="row g-3 mb-4>
-    <div class="col-md-4">
-        <div class="card stat-card h-100">
-            <div class="card-body text-center">
-                <i class="bi bi-journal-check display-5 text-success"></i>
-                <h3 class="mt-2 mb-0">{{ exams|length }}</h3>
-                <p class="text-muted mb-0">Available Exams</p>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card stat-card h-100">
-            <div class="card-body text-center">
-                <i class="bi bi-pencil-square display-5 text-primary"></i>
-                <h3 class="mt-2 mb-0">{{ total_attempts }}</h3>
-                <p class="text-muted mb-0">Exams Taken</p>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card stat-card h-100">
-            <div class="card-body text-center">
-                <i class="bi bi-trophy display-5 text-warning"></i>
-                <h3 class="mt-2 mb-0">{{ avg_score }}%</h3>
-                <p class="text-muted mb-0">Average Score</p>
-            </div>
-        </div>
-    </div>
-</div>
+{% endif %}
 
-<div class="row">
-    <div class="col-lg-7 mb-4">
-        <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <span>Available Mock Exams</span>
-                <a href="{{ url_for('exam_list') }}" class="btn btn-sm btn-outline-success">View All</a>
-            </div>
-            <div class="card-body p-0">
-                {% if exams %}
-                <div class="list-group list-group-flush">
-                    {% for exam in exams[:5] %}
-                    <a href="{{ url_for('exam_detail', exam_id=exam.id) }}" class="list-group-item list-group-item-action">
-                        <div class="d-flex justify-content-between">
-                            <div>
-                                <h6 class="mb-1">{{ exam.title }}</h6>
-                                <small class="text-muted">
-                                    {% if exam.course_code %}<span class="badge bg-secondary me-1">{{ exam.course_code }}</span>{% endif %}
-                                    {{ exam.total_questions }} questions · {{ exam.duration_minutes }} mins
-                                </small>
-                            </div>
-                            <i class="bi bi-chevron-right align-self-center"></i>
-                        </div>
-                    </a>
-                    {% endfor %}
-                </div>
-                {% else %}
-                <div class="p-4 text-center text-muted">No exams available yet.</div>
-                {% endif %}
-            </div>
-        </div>
-    </div>
-    
-    <div class="col-lg-5 mb-4">
-        <div class="card">
-            <div class="card-header">Recent Results</div>
-            <div class="card-body p-0">
-                {% if recent_attempts %}
-                <div class="list-group list-group-flush">
-                    {% for attempt in recent_attempts %}
-                    <a href="{{ url_for('view_result', attempt_id=attempt.id) }}" class="list-group-item list-group-item-action">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <div>
-                                <h6 class="mb-1">{{ attempt.exam.title[:40] }}{% if attempt.exam.title|length > 40 %}...{% endif %}</h6>
-                                <small class="text-muted">{{ attempt.completed_at.strftime('%d %b %Y, %H:%M') if attempt.completed_at else '' }}</small>
-                            </div>
-                            <span class="badge badge-score {% if attempt.percentage >= 70 %}bg-success{% elif attempt.percentage >= 50 %}bg-warning text-dark{% else %}bg-danger{% endif %}">
-                                {{ attempt.percentage }}%
-                            </span>
-                        </div>
-                    </a>
-                    {% endfor %}
-                </div>
-                {% else %}
-                <div class="p-4 text-center text-muted">You haven't taken any exam yet.</div>
-                {% endif %}
-            </div>
-        </div>
-    </div>
-</div>
+<nav class="d-lg-none fixed-bottom bg-white border-top shadow">
+  <div class="d-flex text-center small py-2">
+    <a class="flex-fill text-decoration-none text-dark" href="{{ url_for('student_dashboard') }}">🏠<br>Home</a>
+    <a class="flex-fill text-decoration-none text-dark" href="{{ url_for('learning_hub') }}">🎓<br>Learn</a>
+    <a class="flex-fill text-decoration-none text-dark" href="{{ url_for('exam_list') }}">📝<br>Practice</a>
+    <a class="flex-fill text-decoration-none text-dark" href="{{ url_for('my_results') }}">👤<br>Me</a>
+  </div>
+</nav>
+<div class="d-lg-none" style="height:64px;"></div>
 {% endblock %}

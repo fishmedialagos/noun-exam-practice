@@ -1386,10 +1386,20 @@ def _split_modules_units(full_text):
 
         valid_units = []
         seen_unit_labels = {}
+        # Contents pages list units that may never appear as a real heading
+        # (e.g. ENG181 Module 3 contents says Unit 3, the chapter itself is
+        # headed Unit 4). That leaves an empty stub unit students can neither
+        # read nor pass, blocking every unit after it. Drop near-empty units
+        # whenever the module has real units; keep them only if the whole
+        # module is thin, so nothing is lost on unusual materials.
+        module_has_real_unit = any(
+            len(u.get('body', '')) >= 300 for u in m.get('units', []))
         for u in m.get('units', []):
             u['title'] = re.sub(r'[\.·•]{2,}.*$', '', u.get('title', '')).strip() or u.get('title', '')
             u_label = u['label']
             u_len = len(u.get('body', ''))
+            if module_has_real_unit and u_len < 300:
+                continue
             if u_label in seen_unit_labels:
                 prev_idx = seen_unit_labels[u_label]
                 if u_len > len(valid_units[prev_idx].get('body', '')):
@@ -2255,11 +2265,18 @@ def student_dashboard():
     avg_score = db.session.query(db.func.avg(Attempt.percentage))\
         .filter_by(user_id=current_user.id).scalar() or 0
     
+    my_courses = StudyCourse.query.filter_by(user_id=current_user.id)\
+        .order_by(StudyCourse.course_code.asc()).all()
+    best_score = db.session.query(db.func.max(Attempt.percentage))\
+        .filter_by(user_id=current_user.id).scalar() or 0
     return render_template('student/dashboard.html',
                            exams=exams,
                            recent_attempts=recent_attempts,
                            total_attempts=total_attempts,
-                           avg_score=round(avg_score, 1))
+                           avg_score=round(avg_score, 1),
+                           my_courses=my_courses,
+                           best_score=round(best_score),
+                           is_new_student=not my_courses)
 
 
 
@@ -2309,7 +2326,7 @@ def _learning_reading_blocks(raw_text):
 
 _LEARNING_UNITS_MEMORY_CACHE = OrderedDict()
 _LEARNING_UNITS_MEMORY_LIMIT = 6
-_LEARNING_UNITS_CACHE_VERSION = 3
+_LEARNING_UNITS_CACHE_VERSION = 4
 
 
 def _learning_units_for_course(course):
