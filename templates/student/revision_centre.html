@@ -70,7 +70,8 @@
               {% if unit.total_cards %}{% if unit.latest_attempt %} · {% endif %}{{ unit.total_cards }} flashcard(s){% if unit.due_cards %}, {{ unit.due_cards }} due{% endif %}{% endif %}
             </div>
           </div>
-          <div class="flex-shrink-0">
+          <div class="flex-shrink-0 d-flex flex-column gap-2">
+            {% if unit.unlocked %}<a class="btn btn-sm btn-success" href="{{ url_for('revision_unit_lecture', course_id=plan.course.id, unit_number=unit.number) }}"><i class="bi bi-mortarboard me-1"></i>MyLectureTime</a>{% endif %}
             {% if unit.action_url %}<a class="btn btn-sm {% if unit.state == 'knowledge_check' %}btn-success{% elif unit.state == 'flashcards_due' %}btn-warning{% else %}btn-outline-success{% endif %}" href="{{ unit.action_url }}">{{ unit.action_label }}</a>
             {% else %}<span class="btn btn-sm btn-outline-secondary disabled">{{ unit.action_label }}</span>{% endif %}
           </div>

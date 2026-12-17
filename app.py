@@ -416,10 +416,14 @@ def register():
         db.session.add(user)
         db.session.commit()
 
-        flash('Registration successful! Login with your Matric Number and password.', 'success')
-        return redirect(url_for('login'))
+        login_user(user, remember=True)
+        flash('Registration successful! Welcome to NOUN Exam.', 'success')
+        next_page = request.args.get('next') or request.form.get('next')
+        if next_page and next_page.startswith('/') and not next_page.startswith('//'):
+            return redirect(next_page)
+        return redirect(url_for('student_dashboard'))
 
-    return render_template('register.html')
+    return render_template('register.html', next_page=request.args.get('next', ''))
 
 
 @app.route('/settings/email-reminders', methods=['GET', 'POST'])
@@ -2084,11 +2088,14 @@ def _get_or_create_course_mock_exam(course_code, current_user_id=None):
         return None, False
 
     from question_generator import generate_mock_exam_questions
+    # Build a bank twice the display size: students see 70 per attempt,
+    # reshuffled fresh on every Practice Again, from the larger bank.
+    bank_target = target_questions * 2
     gen_questions = generate_mock_exam_questions(
         raw_modules,
         course_code=code,
         course_title=c_title or exam_title,
-        target_count=target_questions
+        target_count=bank_target
     )
 
     if len(gen_questions) < target_questions:
@@ -2145,7 +2152,7 @@ def _get_or_create_course_mock_exam(course_code, current_user_id=None):
         faculty=faculty,
         credit_units=credit_units,
         duration_minutes=duration_minutes,
-        total_questions=len(gen_questions),
+        total_questions=target_questions,
         is_published=True,
         created_by=creator_id
     )
@@ -2764,6 +2771,34 @@ def student_revision_centre():
 
     return render_template('student/revision_centre.html', course_plans=course_plans,
                            overall=overall, now=now)
+
+
+@app.route('/learning/revision-centre/<int:course_id>/unit/<int:unit_number>/lecture')
+@login_required
+def revision_unit_lecture(course_id, unit_number):
+    """Open MyLectureTime inside noun-exam, preloaded with this exact unit."""
+    course = StudyCourse.query.filter_by(id=course_id, user_id=current_user.id).first_or_404()
+    units, material_error = _learning_units_for_course(course)
+    if material_error or not units or not (1 <= unit_number <= len(units)):
+        flash('This unit material is not available for a lecture yet.', 'warning')
+        return redirect(url_for('student_revision_centre'))
+    unit = units[unit_number - 1]
+    _ai_lecturer_write_session({
+        'course_code': course.course_code,
+        'course_title': course.course_title or '',
+        'text': unit.get('body') or '',
+        'modules': [{
+            'label': unit.get('module_label') or '',
+            'title': unit.get('module_title') or course.course_code,
+            'body': unit.get('body') or '',
+            'units': [{'label': unit.get('label') or str(unit_number),
+                       'title': unit.get('title') or f'Unit {unit_number}',
+                       'body': unit.get('body') or ''}],
+        }],
+        'history': [],
+    })
+    return redirect(url_for('ai_lecturer_page', auto=1,
+                            course=course.course_code, unit=unit_number))
 
 
 def _generate_unit_flashcard_content(course, unit, count=10):

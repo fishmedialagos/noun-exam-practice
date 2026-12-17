@@ -12,7 +12,7 @@
   <div class="ai-hero">
     <div class="ai-kicker"><i class="bi bi-robot me-1"></i>Personal AI lecturer</div>
     <h1 class="h2 mt-2 mb-2">What do you want to learn today?</h1>
-    <p class="mb-0">Upload your NOUN course material. Your AI lecturer will read it, organize a complete lesson, explain concepts with examples, answer questions and quiz you.</p>
+    <p class="mb-0">Your lecturer teaches this unit step by step, explains with examples, answers your questions and quizzes you. You can also upload another material below.</p>
     <div class="small mt-2 text-muted">No registration or sign-in required for this testing version.</div>
   </div>
   <div class="ai-card mb-3" id="setupCard">
@@ -65,5 +65,12 @@ function renderLesson(){document.getElementById('lessonTitle').textContent=curre
 document.getElementById('prevSection').onclick=()=>{if(sectionIndex>0){sectionIndex--;renderLesson();}};document.getElementById('nextSection').onclick=()=>{if(sectionIndex<currentLesson.sections.length-1){sectionIndex++;renderLesson();}else document.getElementById('quizArea').scrollIntoView({behavior:'smooth'});};
 document.getElementById('askBtn').onclick=async()=>{const input=document.getElementById('questionInput');const q=input.value.trim();if(!q)return;input.value='';const hist=document.getElementById('chatHistory');hist.insertAdjacentHTML('beforeend',`<div class="mb-2"><strong>You:</strong> ${esc(q)}</div><div class="ai-chat-answer mb-2">Lecturer is thinking…</div>`);const pending=hist.lastElementChild;try{const r=await fetch('/api/ai-lecturer/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})});const d=await r.json();if(!r.ok)throw Error(d.error);pending.textContent=d.answer;}catch(e){pending.textContent=e.message;} };document.getElementById('questionInput').onkeydown=e=>{if(e.key==='Enter')document.getElementById('askBtn').click();};
 document.getElementById('quizBtn').onclick=()=>{if(quizStarted)return;quizStarted=true;const quiz=currentLesson.quiz||[];const area=document.getElementById('quizArea');if(!quiz.length){area.textContent='No quiz was returned for this lesson.';return;}area.innerHTML=quiz.map((q,i)=>`<div class="border rounded-3 p-3 mb-3"><strong>${i+1}. ${esc(q.question)}</strong>${q.options.map((o,j)=>`<label class="d-block border rounded p-2 my-2"><input type="radio" name="q${i}" value="${j}" class="me-2">${esc(o)}</label>`).join('')}<div id="feedback${i}" class="small mt-2"></div></div>`).join('')+`<button class="btn btn-success" id="gradeQuiz">Submit answers</button><div id="quizResult" class="mt-3"></div>`;document.getElementById('gradeQuiz').onclick=()=>{let score=0;quiz.forEach((q,i)=>{const selected=document.querySelector(`input[name="q${i}"]:checked`);const fb=document.getElementById('feedback'+i);if(selected&&Number(selected.value)===Number(q.correct_index)){score++;fb.innerHTML='<span class="text-success fw-bold">Correct!</span> '+esc(q.explanation||'');}else{fb.innerHTML='<span class="text-danger fw-bold">Not quite.</span> Correct answer: '+esc(q.options[q.correct_index]||'')+'. '+esc(q.explanation||'');}});document.getElementById('quizResult').innerHTML=`<div class="alert alert-success"><strong>Your score: ${score} / ${quiz.length}</strong></div>`;};};
+// autoStart: arriving from Revision Centre with a unit preloaded
+if(new URLSearchParams(location.search).get('auto')==='1'){
+  document.getElementById('selectLesson').classList.remove('ai-hidden');
+  modulesData.splice(0,modulesData.length,{index:0,number:'',title:'Selected unit',units:[{index:0,number:'',title:'Selected unit'}]});
+  moduleSelect.innerHTML='<option value="0">Selected unit</option>';updateUnits();
+  setTimeout(function(){document.getElementById('startLessonBtn').click();},300);
+}
 </script>
 {% endblock %}

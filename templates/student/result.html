@@ -53,9 +53,11 @@
 <div class="d-flex justify-content-between mb-3">
     <h4>Answer Review</h4>
     <div>
-        <a href="{{ url_for('exam_detail', exam_id=exam.id) }}" class="btn btn-outline-success btn-sm">
-            Retake Exam
-        </a>
+        <form method="POST" action="{{ url_for('start_exam', exam_id=exam.id) }}" class="d-inline">
+            <button type="submit" class="btn btn-success btn-sm">
+                <i class="bi bi-shuffle me-1"></i>Practice Again (new shuffled set)
+            </button>
+        </form>
         <a href="{{ url_for('student_dashboard') }}" class="btn btn-noun btn-sm">
             Dashboard
         </a>
