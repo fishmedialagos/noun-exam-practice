@@ -46,10 +46,38 @@
     <form method="post" action="{{ url_for('confirm_current_semester') }}" class="w-100">
       {% if not current_user.programme %}
       <div class="row g-2 mb-2">
-        <div class="col-12"><input class="form-control" name="programme" placeholder="Your programme e.g. Business Administration" required></div>
-        <div class="col-6"><select class="form-select" name="level" required><option value="">Level</option>{% for lv in [100,200,300,400,500,600,700,800] %}<option>{{ lv }} Level</option>{% endfor %}</select></div>
-        <div class="col-6"><select class="form-select" name="semester_label" required><option value="">Semester</option><option>First Semester</option><option>Second Semester</option></select></div>
+        <div class="col-6"><select class="form-select" id="cfFaculty"><option value="">Select Faculty</option></select></div>
+        <div class="col-6"><select class="form-select" id="cfProgramme"><option value="">Select Programme</option></select></div>
+        <div class="col-6"><select class="form-select" id="cfLevel"><option value="">Select Level</option></select></div>
+        <div class="col-6"><select class="form-select" id="cfSemester"><option value="">Select Semester</option></select></div>
       </div>
+      <input type="hidden" name="programme" id="cfProgrammeHidden" required>
+      <input type="hidden" name="level" id="cfLevelHidden">
+      <input type="hidden" name="semester_label" id="cfSemesterHidden">
+      <script>
+      (function(){
+        var data=null,F=document.getElementById('cfFaculty'),P=document.getElementById('cfProgramme'),
+            L=document.getElementById('cfLevel'),S=document.getElementById('cfSemester');
+        function fill(sel,items,label){sel.innerHTML='<option value="">'+label+'</option>'+items.map(function(x,i){return '<option value="'+i+'">'+x+'</option>';}).join('');}
+        fetch('/static/read-ahead.json').then(function(r){return r.json();}).then(function(d){
+          data=d; fill(F,d.faculties.map(function(f){return f.faculty;}),'Select Faculty');
+        });
+        F.onchange=function(){ if(F.value==='')return;
+          fill(P,data.faculties[F.value].programmes.map(function(p){return p.name;}),'Select Programme');
+          fill(L,[],'Select Level'); fill(S,[],'Select Semester'); };
+        P.onchange=function(){ if(P.value==='')return;
+          document.getElementById('cfProgrammeHidden').value=data.faculties[F.value].programmes[P.value].name;
+          fill(L,data.faculties[F.value].programmes[P.value].levels.map(function(l){return l.level+' Level';}),'Select Level');
+          fill(S,[],'Select Semester'); };
+        L.onchange=function(){ if(L.value==='')return;
+          document.getElementById('cfLevelHidden').value=data.faculties[F.value].programmes[P.value].levels[L.value].level+' Level';
+          fill(S,data.faculties[F.value].programmes[P.value].levels[L.value].semesters.map(function(s){
+            return (s.semester===1?'First':s.semester===2?'Second':'Semester '+s.semester)+' Semester';}),'Select Semester'); };
+        S.onchange=function(){ if(S.value==='')return;
+          var sem=data.faculties[F.value].programmes[P.value].levels[L.value].semesters[S.value];
+          document.getElementById('cfSemesterHidden').value=(sem.semester===1?'First':sem.semester===2?'Second':'Semester '+sem.semester)+' Semester'; };
+      })();
+      </script>
       {% endif %}
       <button class="btn btn-noun">Yes, these are my current courses</button>
     </form>

@@ -7,6 +7,10 @@
     <meta name="theme-color" content="#063d2b">
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='icon-192.png') }}">
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}">
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="NOUN Exam">
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <title>{{ self.title()|replace('NOUN Exam Mock Platform', 'NOUN Exam')|replace('NOUN Exam Mock', 'NOUN Exam') }}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -156,7 +160,7 @@
                         {% endif %}
                     {% else %}
                         <li class="nav-item"><a class="nav-link" href="{{ url_for('course_materials') }}"><i class="bi bi-book me-1"></i>Course Materials</a></li>
-                        <li class="nav-item"><a class="nav-link" href="{{ url_for('ai_lecturer_page') }}"><i class="bi bi-robot me-1"></i>AI Study Lecturer</a></li>
+                        <li class="nav-item"><a class="nav-link" href="https://mylecturetime.up.railway.app" target="_blank" rel="noopener"><i class="bi bi-mortarboard me-1"></i>MyLectureTime</a></li>
                     {% endif %}
                 </ul>
                 <ul class="navbar-nav align-items-lg-center">
@@ -219,6 +223,53 @@
             <p class="mb-0">NOUN Exam &copy; 2026 &mdash; An independent learning resource for NOUN students. Not an official NOUN portal.</p>
         </div>
     </footer>
+
+
+    <!-- Install popup: once per visit, never when already installed -->
+    <div id="installPopup" style="display:none;position:fixed;left:12px;right:12px;bottom:12px;z-index:2000;background:#fff;border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.35);padding:18px;max-width:480px;margin:0 auto;">
+        <div style="display:flex;gap:14px;align-items:flex-start;">
+            <img src="{{ url_for('static', filename='icon-192.png') }}" alt="NOUN Exam" style="width:52px;height:52px;border-radius:12px;">
+            <div>
+                <div style="font-weight:800;font-size:1.05rem;color:#063d2b;">Install NOUN Exam</div>
+                <div style="font-size:.92rem;color:#444;">Add it to your home screen for one-tap access to your courses, MyLectureTime and practice exams — like an app, no Play Store needed.</div>
+                <div id="installHelp" style="display:none;font-size:.92rem;color:#444;margin-top:8px;"></div>
+            </div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:14px;">
+            <button id="installBtn" type="button" style="flex:1;background:#C9A227;border:0;border-radius:12px;padding:12px;font-weight:800;color:#063d2b;">⬇ Install app</button>
+            <button id="installLater" type="button" style="background:#eef1ee;border:0;border-radius:12px;padding:12px 18px;font-weight:700;color:#333;">Not now</button>
+        </div>
+    </div>
+    <script>
+    (function () {
+        var installed = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        if (installed) return;
+        try { if (sessionStorage.getItem('nounInstallShown')) return; } catch (e) {}
+        var deferred = null;
+        window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; });
+        window.addEventListener('appinstalled', function () { hide(); });
+        var box = document.getElementById('installPopup');
+        function hide() { box.style.display = 'none'; }
+        setTimeout(function () {
+            box.style.display = 'block';
+            try { sessionStorage.setItem('nounInstallShown', '1'); } catch (e) {}
+        }, 800);
+        document.getElementById('installLater').addEventListener('click', hide);
+        document.getElementById('installBtn').addEventListener('click', function () {
+            if (deferred) {
+                deferred.prompt();
+                deferred.userChoice.then(function () { deferred = null; hide(); });
+                return;
+            }
+            var help = document.getElementById('installHelp');
+            var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+            help.textContent = ios
+                ? 'On iPhone: tap the Share button below, then "Add to Home Screen".'
+                : 'Tap the ⋮ menu at the top of Chrome, then "Install app" (or "Add to Home screen").';
+            help.style.display = 'block';
+        });
+    })();
+    </script>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     {% block extra_js %}{% endblock %}
