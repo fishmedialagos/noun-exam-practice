@@ -43,7 +43,16 @@
   <strong>New semester check 🎓</strong>
   <div class="fw-semibold mt-2">Have you picked your courses for this current semester?</div>
   <div class="d-flex gap-2 mt-2 flex-wrap">
-    <form method="post" action="{{ url_for('confirm_current_semester') }}"><button class="btn btn-noun">Yes, these are my current courses</button></form>
+    <form method="post" action="{{ url_for('confirm_current_semester') }}" class="w-100">
+      {% if not current_user.programme %}
+      <div class="row g-2 mb-2">
+        <div class="col-12"><input class="form-control" name="programme" placeholder="Your programme e.g. Business Administration" required></div>
+        <div class="col-6"><select class="form-select" name="level" required><option value="">Level</option>{% for lv in [100,200,300,400,500,600,700,800] %}<option>{{ lv }} Level</option>{% endfor %}</select></div>
+        <div class="col-6"><select class="form-select" name="semester_label" required><option value="">Semester</option><option>First Semester</option><option>Second Semester</option></select></div>
+      </div>
+      {% endif %}
+      <button class="btn btn-noun">Yes, these are my current courses</button>
+    </form>
     <a class="btn btn-outline-secondary" href="{{ url_for('student_dashboard', setup=1) }}">No, set up this semester</a>
   </div>
   <div class="small text-muted mt-2">If you set up again, your new semester courses will replace the old ones. 24-unit limit applies.</div>

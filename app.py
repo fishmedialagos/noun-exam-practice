@@ -2353,7 +2353,7 @@ def student_dashboard():
                            best_score=round(best_score),
                            total_units=_student_total_units(current_user.id),
                            is_new_student=not my_courses,
-                           needs_confirm=bool(my_courses) and not getattr(current_user, 'current_semester_confirmed', True),
+                           needs_confirm=bool(my_courses) and (not getattr(current_user, 'current_semester_confirmed', True) or not getattr(current_user, 'programme', None)),
                            show_setup=(not my_courses) or request.args.get('setup') == '1')
 
 
@@ -2365,6 +2365,10 @@ def student_dashboard():
 def confirm_current_semester():
     current_user.current_semester_confirmed = True
     current_user.onboarding_done = True
+    for field in ('programme', 'level', 'semester_label'):
+        value = (request.form.get(field) or '').strip()[:150]
+        if value:
+            setattr(current_user, field, value)
     db.session.commit()
     flash('Great — your current semester courses are confirmed. Happy studying!', 'success')
     return redirect(url_for('student_dashboard'))
