@@ -60,14 +60,14 @@
 </div>
 <div class="row g-4">
  <div class="col-lg-4">
-  <div class="card mb-3"><div class="card-header">Add a course to my plan</div><div class="card-body">
-   <form method="post" action="{{ url_for('add_study_course') }}">
-    <div class="mb-3"><label class="form-label" for="learningCourseSearch">Search course by code or title</label>
-      <input class="form-control" id="learningCourseSearch" name="course_code" placeholder="Type e.g. CIT237 or Operating Systems" required autocomplete="off" maxlength="30">
+  <div class="card mb-3"><div class="card-header">Carryover or pending course? Add it</div><div class="card-body">
+   <form method="post" action="{{ url_for('open_study_course') }}">
+    <div class="mb-3"><label class="form-label" for="learningCourseSearch">Course code not on your semester list?</label>
+      <input class="form-control" id="learningCourseSearch" name="course_code" placeholder="Type course code e.g. ACC203" required autocomplete="off" maxlength="30">
       
-      <div class="form-text">Start typing and select a course code from the catalogue suggestions.</div>
+      <div class="form-text">For carryover or pending courses. Counts toward your 24-unit semester limit.</div>
     </div>
-    <button class="btn btn-noun w-100">Add Course</button>
+    <button class="btn btn-noun w-100">Add to MyLectureTime</button>
    </form>
   </div></div>
   {% if courses %}
