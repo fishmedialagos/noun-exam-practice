@@ -19,5 +19,12 @@ class Config:
     SQLALCHEMY_DATABASE_URI = db_url or \
         'sqlite:///' + os.path.join(basedir, 'noun_exam.db')
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    # Neon free tier sleeps when idle and closes old connections; test each
+    # pooled connection before use and recycle them so students never see a
+    # stale-connection 500 after a quiet period.
+    SQLALCHEMY_ENGINE_OPTIONS = {
+        'pool_pre_ping': True,
+        'pool_recycle': 280,
+    }
     # Exam settings
     DEFAULT_EXAM_DURATION = 30  # minutes
