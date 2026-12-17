@@ -363,6 +363,11 @@ def index():
 @app.route('/register', methods=['GET', 'POST'])
 def register():
     if current_user.is_authenticated:
+        # Already signed in (e.g. arriving from MyLectureTime Practice
+        # Exam): go straight to the course exam, not the landing page.
+        next_page = request.args.get('next')
+        if next_page and next_page.startswith('/') and not next_page.startswith('//'):
+            return redirect(next_page)
         return redirect(url_for('index'))
 
     if request.method == 'POST':
@@ -451,6 +456,9 @@ def whatsapp_reminder_settings():
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if current_user.is_authenticated:
+        next_page = request.args.get('next')
+        if next_page and next_page.startswith('/') and not next_page.startswith('//'):
+            return redirect(next_page)
         return redirect(url_for('index'))
     
     if request.method == 'POST':
