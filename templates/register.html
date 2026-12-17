@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Register - NOUN Learning Companion{% endblock %}
+{% block title %}Register - NOUN Exam{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
@@ -10,7 +10,7 @@
                 <div class="text-center mb-4">
                     <div class="display-6 text-success"><i class="bi bi-mortarboard-fill"></i></div>
                     <h3 class="mb-1">Create Student Account</h3>
-                    <p class="text-muted mb-0">Join NOUN Learning Companion</p>
+                    <p class="text-muted mb-0">Join NOUN Exam</p>
                 </div>
                 <form method="POST">
 <input type="hidden" name="next" value="{{ next_page or '' }}">
@@ -57,7 +57,7 @@
                         <div class="form-check mt-3">
                             <input class="form-check-input" type="checkbox" value="on" id="whatsapp_reminders_enabled" name="whatsapp_reminders_enabled">
                             <label class="form-check-label" for="whatsapp_reminders_enabled">
-                                I agree to receive one daily learning reminder on WhatsApp from <strong>NOUN Learning Companion</strong>. I can turn this off from my account settings at any time.
+                                I agree to receive one daily learning reminder on WhatsApp from <strong>NOUN Exam</strong>. I can turn this off from my account settings at any time.
                             </label>
                         </div>
                         <div class="mt-3" id="reminderTimeWrap" hidden>

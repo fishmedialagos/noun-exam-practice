@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}WhatsApp Reminder Settings - NOUN Learning Companion{% endblock %}
+{% block title %}WhatsApp Reminder Settings - NOUN Exam{% endblock %}
 {% block content %}
 <div class="row justify-content-center">
   <div class="col-lg-8">
@@ -24,7 +24,7 @@
           <div class="form-check border rounded-3 p-3 ps-5 bg-light-subtle mb-3">
             <input class="form-check-input" type="checkbox" id="whatsapp_reminders_enabled" name="whatsapp_reminders_enabled" {% if current_user.whatsapp_reminders_enabled %}checked{% endif %}>
             <label class="form-check-label" for="whatsapp_reminders_enabled">
-              I agree to receive one daily learning reminder on WhatsApp from <strong>NOUN Learning Companion</strong>. I can turn this off at any time from this page.
+              I agree to receive one daily learning reminder on WhatsApp from <strong>NOUN Exam</strong>. I can turn this off at any time from this page.
             </label>
           </div>
           <button class="btn btn-noun" type="submit"><i class="bi bi-check2-circle me-1"></i>Save Reminder Settings</button>
