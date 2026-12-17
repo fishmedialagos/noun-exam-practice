@@ -28,13 +28,31 @@ from models import db, User, Exam, Question, Attempt, StudyCourse, StudyTask, St
 # Course catalogue used by the student learning planner
 def load_learning_course_catalogue():
     catalogue_path = os.path.join(os.path.dirname(__file__), 'timetable_courses.json')
+    catalogue = {}
     try:
         with open(catalogue_path, encoding='utf-8') as catalogue_file:
             items = json.load(catalogue_file)
-        return {str(item.get('course_code', '')).strip().upper(): str(item.get('title', '')).strip()
-                for item in items if item.get('course_code')}
+        catalogue = {str(item.get('course_code', '')).strip().upper(): str(item.get('title', '')).strip()
+                     for item in items if item.get('course_code')}
     except (OSError, ValueError, TypeError):
-        return {}
+        catalogue = {}
+    # Semester (Read Ahead) lists contain codes not in the materials index;
+    # include them so Add selected / Start Learning work for every listed course.
+    try:
+        read_ahead_path = os.path.join(os.path.dirname(__file__), 'static', 'read-ahead.json')
+        with open(read_ahead_path, encoding='utf-8') as read_ahead_file:
+            read_ahead = json.load(read_ahead_file)
+        for faculty in read_ahead.get('faculties', []):
+            for programme in faculty.get('programmes', []):
+                for level in programme.get('levels', []):
+                    for semester in level.get('semesters', []):
+                        for course in semester.get('courses', []):
+                            code = str(course.get('code', '')).strip().upper().replace(' ', '')
+                            if code and code not in catalogue:
+                                catalogue[code] = str(course.get('title', '')).strip()
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return catalogue
 
 
 app = Flask(__name__)
@@ -3284,9 +3302,14 @@ def delete_study_task(task_id):
 @login_required
 def delete_study_course(course_id):
     course = StudyCourse.query.filter_by(id=course_id, user_id=current_user.id).first_or_404()
+    # Remove everything attached to the course first, otherwise the
+    # database refuses the delete (flashcards/progress/tasks point at it).
+    for model in (UnitFlashcard, StudyTutorMessage, UnitAssessmentAttempt,
+                  UnitReadingProgress, StudyUnitProgress, StudyTask):
+        model.query.filter_by(study_course_id=course.id).delete(synchronize_session=False)
     db.session.delete(course)
     db.session.commit()
-    flash('Course and its study tasks removed from your plan.', 'info')
+    flash(f'{course.course_code} removed from My courses.', 'info')
     return redirect(url_for('learning_hub'))
 
 
