@@ -868,7 +868,7 @@ def course_materials():
     faculties = sorted(list(set(c.get('faculty') for c in courses if c.get('faculty'))))
     
     return render_template('materials/index.html', 
-                           courses=filtered[:500], 
+                           courses=filtered[:20], 
                            total_count=len(filtered),
                            faculties=faculties, 
                            current_faculty=faculty,
@@ -876,6 +876,24 @@ def course_materials():
 
 
 
+
+
+@app.route('/api/materials/search')
+def api_materials_search():
+    """Autocomplete: up to 10 matching courses for the search dropdown."""
+    q = request.args.get('q', '').strip().lower().replace(' ', '')
+    if len(q) < 2:
+        return jsonify([])
+    index = _course_material_index()
+    out = []
+    for code, item in index.items():
+        title = (item.get('title') or '')
+        if q in code.lower() or q in title.lower().replace(' ', ''):
+            out.append({'course_code': code, 'title': title, 'faculty': item.get('faculty') or ''})
+            if len(out) >= 10:
+                break
+    out.sort(key=lambda c: (not c['course_code'].lower().startswith(q), c['course_code']))
+    return jsonify(out[:10])
 
 
 _MATERIAL_INDEX_CACHE = {'signature': None, 'index': {}}
@@ -1980,6 +1998,15 @@ def _get_or_create_course_mock_exam(course_code, current_user_id=None):
         (Exam.total_questions >= 20)
     ).order_by(Exam.total_questions.desc()).all()
     for existing in existing_exams:
+        # A merged bank that already holds enough validated questions is
+        # served instantly; regenerating on every click is what made mock
+        # building slow for students.
+        try:
+            bank_size = existing.questions.count()
+        except Exception:
+            bank_size = existing.total_questions or 0
+        if existing.is_published and bank_size >= 70:
+            return existing, False
         description = (existing.description or '')
         if '[AI-QA-V3]' in description:
             return existing, False

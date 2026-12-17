@@ -1,142 +1,88 @@
 {% extends "base.html" %}
-
-{% block title %}NOUN e-Courseware & Study Materials{% endblock %}
-
+{% block title %}NOUN Course Materials{% endblock %}
 {% block content %}
-<div class="row align-items-center mb-4">
-    <div class="col-md-8">
-        <h2 class="mb-1 text-success fw-bold">
-            <i class="bi bi-book-half me-2"></i>NOUN Course Materials Library
-        </h2>
-        <p class="text-muted mb-0">
-            Access, view, and study official National Open University of Nigeria (NOUN) courseware and study guides directly on this platform.
-        </p>
-    </div>
-    <div class="col-md-4 text-md-end mt-3 mt-md-0 d-flex flex-column align-items-md-end gap-2">
-        <span class="badge bg-success fs-6 px-3 py-2 shadow-sm">
-            <i class="bi bi-mortarboard me-1"></i>{{ total_count }} Verified Courses
-        </span>
-        {% if current_user.is_authenticated and current_user.is_teacher() %}
-        <a href="{{ url_for('admin_upload_material') }}" class="btn btn-sm btn-outline-success">
-            <i class="bi bi-cloud-arrow-up me-1"></i>Upload Material (Admin)
-        </a>
-        {% endif %}
-    </div>
+<div class="mb-3">
+  <h2 class="mb-1 text-success fw-bold fs-4"><i class="bi bi-book-half me-2"></i>Course Materials</h2>
+  <p class="text-muted small mb-0">{{ total_count }} official NOUN courses. Search your course code or title.</p>
 </div>
 
-<!-- Search & Faculty Filter -->
-<div class="card shadow-sm border-0 mb-4">
-    <div class="card-body p-4 bg-light rounded">
-        <form method="GET" action="{{ url_for('course_materials') }}" class="row g-3">
-            <div class="col-md-6">
-                <label class="form-label fw-semibold small text-muted">Search by Course Code or Title</label>
-                <div class="input-group">
-                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" name="search" class="form-control border-start-0" placeholder="e.g. GST 101, CIT 211, EDU 212, Economics..." value="{{ search_query }}">
-                </div>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label fw-semibold small text-muted">Filter by Faculty</label>
-                <select name="faculty" class="form-select">
-                    <option value="">All Faculties</option>
-                    {% for f in faculties %}
-                    <option value="{{ f }}" {% if current_faculty == f %}selected{% endif %}>{{ f }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="col-md-2 d-flex align-items-end">
-                <button type="submit" class="btn btn-noun w-100">
-                    <i class="bi bi-funnel me-1"></i>Search
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Courses Grid / Table -->
-
-<div class="card border-0 shadow-sm mb-3">
-    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div>
-            <div class="fw-semibold">Need a course not listed?</div>
-            <div class="small text-muted">Auto-search and open course materials inside this platform.</div>
+<div class="card shadow-sm border-0 mb-3">
+  <div class="card-body p-3">
+    <form method="GET" action="{{ url_for('course_materials') }}">
+      <div class="position-relative mb-2">
+        <div class="input-group">
+          <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+          <input type="text" id="courseSearch" name="search" class="form-control" autocomplete="off"
+                 placeholder="Type course code e.g. GST101" value="{{ search_query }}">
         </div>
-        <a href="{{ url_for('search_nounupdate') }}" class="btn btn-success">
-            <i class="bi bi-search me-1"></i>Auto-Search Materials
-        </a>
-    </div>
+        <div id="searchDropdown" class="list-group position-absolute w-100 shadow" style="z-index:1050; display:none;"></div>
+      </div>
+      <div class="d-flex gap-2">
+        <select name="faculty" class="form-select">
+          <option value="">All Faculties</option>
+          {% for f in faculties %}
+          <option value="{{ f }}" {% if current_faculty == f %}selected{% endif %}>{{ f }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-noun px-4">Search</button>
+      </div>
+    </form>
+  </div>
 </div>
+
 {% if courses %}
-<div class="card shadow-sm border-0">
-    <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-            <thead class="table-light">
-                <tr>
-                    <th style="width: 15%;">Course Code</th>
-                    <th style="width: 45%;">Course Title</th>
-                    <th style="width: 20%;">Faculty</th>
-                    <th style="width: 20%;" class="text-end">Study / Download</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for c in courses %}
-                <tr>
-                    <td>
-                        <span class="badge bg-light text-dark border fw-bold fs-6 px-2 py-1">
-                            {{ c.course_code }}
-                        </span>
-                    </td>
-                    <td>
-                        <span class="fw-semibold text-dark">{{ c.title }}</span>
-                        {% if c.is_verified %}
-                        <span class="badge bg-success-subtle text-success border border-success-subtle small ms-1" title="Direct NOUN e-Courseware verified">
-                            <i class="bi bi-check-circle-fill me-1"></i>Verified PDF
-                        </span>
-                        {% endif %}
-                    </td>
-                    <td>
-                        <span class="badge bg-light text-secondary border">
-                            {{ c.faculty }}
-                        </span>
-                    </td>
-                    <td class="text-end">
-                        <div class="btn-group btn-group-sm">
-                            <a href="{{ url_for('download_material', course_code=c.course_code) }}" class="btn btn-outline-success" title="Read material online">
-                                <i class="bi bi-eye me-1"></i>Study
-                            </a>
-                            <a href="{{ url_for('launch_course_mock_exam', course_code=c.course_code) }}" class="btn btn-outline-primary" title="Start Mock Exam (CBT)">
-                                <i class="bi bi-ui-checks me-1"></i>Mock Exam
-                            </a>
-                            <a href="{{ url_for('download_material', course_code=c.course_code, action='download') }}" target="_blank" class="btn btn-outline-secondary" title="Direct PDF Download">
-                                <i class="bi bi-download"></i>
-                            </a>
-                        </div>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+<div class="d-grid gap-2">
+  {% for c in courses %}
+  <div class="card border-0 shadow-sm">
+    <div class="card-body p-3">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <div>
+          <span class="badge bg-success">{{ c.course_code }}</span>
+          <div class="fw-semibold mt-1">{{ c.title }}</div>
+          <div class="small text-muted">{{ c.faculty }}</div>
+        </div>
+      </div>
+      <div class="d-flex gap-2 mt-2">
+        <a href="{{ url_for('download_material', course_code=c.course_code) }}" class="btn btn-sm btn-outline-success flex-fill"><i class="bi bi-eye me-1"></i>Study</a>
+        <a href="{{ url_for('launch_course_mock_exam', course_code=c.course_code) }}" class="btn btn-sm btn-outline-primary flex-fill"><i class="bi bi-ui-checks me-1"></i>Mock Exam</a>
+        <a href="{{ url_for('download_material', course_code=c.course_code, action='download') }}" target="_blank" class="btn btn-sm btn-outline-secondary"><i class="bi bi-download"></i></a>
+      </div>
     </div>
-    {% if total_count > 500 %}
-    <div class="card-footer bg-white text-center py-3 text-muted small">
-        Showing first 500 courses. Use the search bar above to instantly find any specific course code.
-    </div>
-    {% endif %}
+  </div>
+  {% endfor %}
 </div>
+{% if total_count > 20 %}
+<p class="text-center text-muted small mt-3">Showing 20 of {{ total_count }}. Use search above to find your exact course.</p>
+{% endif %}
 {% else %}
 <div class="card border-0 shadow-sm py-5 text-center">
-    <div class="card-body">
-        <i class="bi bi-journal-x display-4 text-muted mb-3 d-block"></i>
-        <h5>No course materials found</h5>
-        <p class="text-muted small">Try adjusting your search query or faculty filter.</p>
-        <a href="{{ url_for('course_materials') }}" class="btn btn-sm btn-outline-secondary">Reset Filters</a>
-    </div>
+  <div class="card-body">
+    <h5>No course found</h5>
+    <p class="text-muted small">Check the course code and try again.</p>
+    <a href="{{ url_for('course_materials') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+  </div>
 </div>
 {% endif %}
 
-<!-- Educational Disclaimer Notice -->
-<div class="alert alert-light border mt-4 small text-muted">
-    <i class="bi bi-info-circle me-1 text-primary"></i>
-    <strong>Educational Purpose:</strong> All course titles and syllabus guides are aggregated from the National Open University of Nigeria (NOUN) open curriculum and e-Courseware repositories strictly for academic revision and student preparation.
-</div>
+<script>
+(function(){
+  var input=document.getElementById('courseSearch'), box=document.getElementById('searchDropdown'), timer=null;
+  input.addEventListener('input',function(){
+    clearTimeout(timer);
+    var q=input.value.trim();
+    if(q.length<2){box.style.display='none';return;}
+    timer=setTimeout(function(){
+      fetch('/api/materials/search?q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(items){
+        if(!items.length){box.style.display='none';return;}
+        box.innerHTML=items.map(function(c){
+          return '<a class="list-group-item list-group-item-action py-2" href="/materials?search='+encodeURIComponent(c.course_code)+'">'
+            +'<strong>'+c.course_code+'</strong> <span class="text-muted small">'+c.title+'</span></a>';
+        }).join('');
+        box.style.display='block';
+      }).catch(function(){box.style.display='none';});
+    },250);
+  });
+  document.addEventListener('click',function(e){ if(!box.contains(e.target)&&e.target!==input) box.style.display='none'; });
+})();
+</script>
 {% endblock %}

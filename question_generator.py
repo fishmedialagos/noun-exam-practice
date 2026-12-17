@@ -2,9 +2,11 @@
 import json
 import logging
 import os
+import math
 import re
 import difflib
 import requests
+from concurrent.futures import ThreadPoolExecutor
 
 LOGGER = logging.getLogger(__name__)
 NOISE_RE = re.compile(r"(?i)\b(self-assessment|tutor[- ]marked|\bTMA\b|copyright|all rights reserved|table of contents|learning objectives?|activity)\b")
@@ -253,40 +255,58 @@ def generate_mock_exam_questions(modules, course_code, course_title, target_coun
 
     # Multiple short attempts help recover from occasional poor or duplicate
     # model suggestions without weakening validation requirements.
-    rounds_needed = max(4, (target_count + (len(units) * 10) - 1) // (len(units) * 10) + 1)
+    # Coverage first: every module and every unit gets an equal share of
+    # the mock, so questions stay relevant to the whole material instead
+    # of the first units filling the exam.
+    per_unit_quota = max(2, math.ceil(target_count / len(units)))
+    rounds_needed = 4
     for _round in range(rounds_needed):
         if len(questions) >= target_count:
             break
-        for source in units:
-            remaining = target_count - len(questions)
-            if remaining <= 0:
-                break
+        def _propose(source):
             try:
                 proposed = _call_question_ai(
                     source, course_code, course_title,
-                    min(10, remaining + 3), question_types=allowed_types
+                    per_unit_quota + 3, question_types=allowed_types
                 )
-            except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
-                LOGGER.warning("Question generation failed for %s/%s: %s", course_code, source["unit"], exc)
-                proposed = []
+                if not isinstance(proposed, list):
+                    return source, []
+                local_seen = set()
+                batch = []
+                for item in proposed:
+                    clean = _validate(item, source, local_seen)
+                    if clean and clean["question_type"] in allowed_types:
+                        batch.append(clean)
+                return source, _verify_questions(batch, source, course_code)
             except Exception:
-                LOGGER.exception("Unexpected question-generation error for %s", course_code)
-                proposed = []
+                LOGGER.exception("Question generation failed for %s/%s", course_code, source.get("unit"))
+                return source, []
+
+        # Ask the AI about several units at the same time instead of one
+        # after another; this is the main mock-building speed-up.
+        with ThreadPoolExecutor(max_workers=min(10, len(units))) as pool:
+            unit_results = list(pool.map(_propose, units))
+        for source, proposed in unit_results:
+            if len(questions) >= target_count:
+                break
 
             if not isinstance(proposed, list):
                 LOGGER.warning("AI provider returned a non-list question payload for %s/%s.", course_code, source["unit"])
                 continue
 
-            batch = []
-            for item in proposed:
-                clean = _validate(item, source, seen)
-                if clean and clean["question_type"] in allowed_types:
-                    batch.append(clean)
-            for clean in _verify_questions(batch, source, course_code):
+            accepted_from_unit = 0
+            for clean in proposed:
+                if accepted_from_unit >= per_unit_quota and _round == 0:
+                    break
+                key = (clean.get("question_text") or "").strip().lower()
+                if key in seen:
+                    continue
+                seen.add(key)
                 current_type_count = sum(q["question_type"] == clean["question_type"] for q in questions)
                 if current_type_count >= type_limits.get(clean["question_type"], 0):
                     continue
                 questions.append(clean)
+                accepted_from_unit += 1
                 if len(questions) >= target_count:
                     break
 
