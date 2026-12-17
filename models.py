@@ -29,6 +29,9 @@ class User(UserMixin, db.Model):
     onboarding_done = db.Column(db.Boolean, nullable=False, default=False)
     semester_registered = db.Column(db.Boolean)
     current_semester_confirmed = db.Column(db.Boolean, nullable=False, default=False)
+    programme = db.Column(db.String(150))
+    level = db.Column(db.String(20))
+    semester_label = db.Column(db.String(30))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     
     attempts = db.relationship('Attempt', backref='student', lazy='dynamic')

@@ -117,7 +117,15 @@
     if(S.value===''){list.innerHTML='';return;}
     var courses=data.faculties[F.value].programmes[P.value].levels[L.value].semesters[S.value].courses;
     sum.textContent=courses.length+' courses this semester. Compulsory courses are ticked; tick the elective(s) you picked, then add selected.';
-    var html='<form method="post" action="/learning/courses/add-many" id="raAddForm"></form>'
+    var prog=data.faculties[F.value].programmes[P.value], lev=prog.levels[L.value], sem=lev.semesters[S.value];
+    var semLabel=(sem.semester===1?'First':sem.semester===2?'Second':'Semester '+sem.semester)+' Semester';
+    var html='<form method="post" action="/learning/courses/add-many" id="raAddForm">'
+      +'<input type="hidden" name="programme" value="'+esc(prog.name)+'">'
+      +'<input type="hidden" name="level" value="'+esc(lev.level)+' Level">'
+      +'<input type="hidden" name="semester_label" value="'+esc(semLabel)+'">'
+      +'<input type="hidden" name="semester_registered" id="semesterRegisteredHidden" value="">'
+      +({% if needs_confirm is defined and needs_confirm %}'<input type="hidden" name="replace_old" value="1">'+{% endif %}'')
+      +'</form>'
       +'<button form="raAddForm" class="btn w-100 mb-2" style="background:#e8b400;color:#1a1a1a;font-weight:700;"><i class="bi bi-plus-circle me-1"></i>Add selected to My courses</button>';
     html+='<div class="d-grid gap-2">'+courses.map(function(c){
       var elective=(c.status||'').toUpperCase().indexOf('E')===0;

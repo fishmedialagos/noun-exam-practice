@@ -3387,6 +3387,10 @@ def add_many_study_courses():
         registered = request.form.get('semester_registered')
         if registered in ('yes', 'no'):
             current_user.semester_registered = registered == 'yes'
+        for field in ('programme', 'level', 'semester_label'):
+            value = (request.form.get(field) or '').strip()[:150]
+            if value:
+                setattr(current_user, field, value)
     db.session.commit()
     _prebuild_picked_mocks(added_codes, current_user.id)
     flash(f'{added} semester course(s) added to My courses. Total: {total} of {MAX_SEMESTER_UNITS} units.', 'success')
@@ -4607,6 +4611,9 @@ def ensure_whatsapp_user_columns():
         'onboarding_done': 'BOOLEAN NOT NULL DEFAULT FALSE',
         'semester_registered': 'BOOLEAN NULL',
         'current_semester_confirmed': 'BOOLEAN NOT NULL DEFAULT FALSE',
+        'programme': 'VARCHAR(150) NULL',
+        'level': 'VARCHAR(20) NULL',
+        'semester_label': 'VARCHAR(30) NULL',
     }
     existing = {column['name'] for column in inspect(db.engine).get_columns('users')}
     with db.engine.begin() as connection:
