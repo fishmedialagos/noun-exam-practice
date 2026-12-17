@@ -28,6 +28,7 @@ class User(UserMixin, db.Model):
     email_reminder_last_sent = db.Column(db.String(10))
     onboarding_done = db.Column(db.Boolean, nullable=False, default=False)
     semester_registered = db.Column(db.Boolean)
+    current_semester_confirmed = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     
     attempts = db.relationship('Attempt', backref='student', lazy='dynamic')

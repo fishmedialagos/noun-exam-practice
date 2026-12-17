@@ -117,13 +117,14 @@ def _start_request_timer():
 def _require_dashboard_setup():
     """New students must set up their dashboard (semester courses) first."""
     if request.endpoint in (None, 'static', 'student_dashboard', 'logout',
-                            'add_many_study_courses', 'open_study_course',
+                            'add_many_study_courses', 'open_study_course', 'confirm_current_semester',
                             'api_materials_search', 'index', 'login', 'register',
                             'reset_password', 'cron_email_reminders'):
         return None
-    if current_user.is_authenticated and not current_user.is_teacher() \
-            and not getattr(current_user, 'onboarding_done', True):
-        flash('Please set up your dashboard first: tell us your semester and pick your courses.', 'warning')
+    if current_user.is_authenticated and not current_user.is_teacher() and (
+            not getattr(current_user, 'onboarding_done', True)
+            or not getattr(current_user, 'current_semester_confirmed', True)):
+        flash('Please confirm your courses for this current semester first.', 'warning')
         return redirect(url_for('student_dashboard'))
     return None
 
@@ -536,7 +537,7 @@ def login():
         
         if user and user.check_password(password):
             login_user(user, remember=True)
-            if not user.is_teacher() and not getattr(user, 'onboarding_done', True):
+            if not user.is_teacher() and (not getattr(user, 'onboarding_done', True) or not getattr(user, 'current_semester_confirmed', True)):
                 flash('Welcome back! Please complete your dashboard setup: tell us your semester and pick your courses.', 'warning')
                 return redirect(url_for('student_dashboard'))
             flash(f'Welcome back, {user.full_name or user.username}!', 'success')
@@ -2351,10 +2352,22 @@ def student_dashboard():
                            my_courses=my_courses,
                            best_score=round(best_score),
                            total_units=_student_total_units(current_user.id),
-                           is_new_student=not my_courses)
+                           is_new_student=not my_courses,
+                           needs_confirm=bool(my_courses) and not getattr(current_user, 'current_semester_confirmed', True),
+                           show_setup=(not my_courses) or request.args.get('setup') == '1')
 
 
 
+
+
+@app.route('/dashboard/confirm-semester', methods=['POST'])
+@login_required
+def confirm_current_semester():
+    current_user.current_semester_confirmed = True
+    current_user.onboarding_done = True
+    db.session.commit()
+    flash('Great — your current semester courses are confirmed. Happy studying!', 'success')
+    return redirect(url_for('student_dashboard'))
 
 
 def _learning_reading_blocks(raw_text):
@@ -3333,6 +3346,7 @@ def open_study_course():
                              course_title=catalogue.get(code, ''))
         db.session.add(course)
         current_user.onboarding_done = True
+        current_user.current_semester_confirmed = True
         db.session.commit()
         _prebuild_picked_mocks([code], current_user.id)
         flash(f'{code} added to MyLectureTime. Total: {total + course_units} of {MAX_SEMESTER_UNITS} units.', 'success')
@@ -3344,6 +3358,13 @@ def open_study_course():
 def add_many_study_courses():
     """Add all semester courses at once to My courses."""
     codes = [c.strip().upper().replace(' ', '') for c in request.form.getlist('course_codes')]
+    if request.form.get('replace_old') == '1' and codes:
+        for old in StudyCourse.query.filter_by(user_id=current_user.id).all():
+            for model in (UnitFlashcard, StudyTutorMessage, UnitAssessmentAttempt,
+                          UnitReadingProgress, StudyUnitProgress, StudyTask):
+                model.query.filter_by(study_course_id=old.id).delete(synchronize_session=False)
+            db.session.delete(old)
+        db.session.commit()
     catalogue = load_learning_course_catalogue()
     units_map = _course_units_map()
     total = _student_total_units(current_user.id)
@@ -3362,6 +3383,7 @@ def add_many_study_courses():
             added_codes.append(code)
     if added:
         current_user.onboarding_done = True
+        current_user.current_semester_confirmed = True
         registered = request.form.get('semester_registered')
         if registered in ('yes', 'no'):
             current_user.semester_registered = registered == 'yes'
@@ -4584,6 +4606,7 @@ def ensure_whatsapp_user_columns():
         'email_reminder_last_sent': 'VARCHAR(10) NULL',
         'onboarding_done': 'BOOLEAN NOT NULL DEFAULT FALSE',
         'semester_registered': 'BOOLEAN NULL',
+        'current_semester_confirmed': 'BOOLEAN NOT NULL DEFAULT FALSE',
     }
     existing = {column['name'] for column in inspect(db.engine).get_columns('users')}
     with db.engine.begin() as connection:

@@ -37,7 +37,18 @@
 })();
 </script>
 
-{% if is_new_student %}
+{% if needs_confirm and not show_setup %}
+<div class="alert border-0 shadow-sm" style="background:#fff8e1;">
+  <strong>New semester check 🎓</strong>
+  <div class="fw-semibold mt-2">Have you picked your courses for this current semester?</div>
+  <div class="d-flex gap-2 mt-2 flex-wrap">
+    <form method="post" action="{{ url_for('confirm_current_semester') }}"><button class="btn btn-noun">Yes, these are my current courses</button></form>
+    <a class="btn btn-outline-secondary" href="{{ url_for('student_dashboard', setup=1) }}">No, set up this semester</a>
+  </div>
+  <div class="small text-muted mt-2">If you set up again, your new semester courses will replace the old ones. 24-unit limit applies.</div>
+</div>
+{% endif %}
+{% if show_setup %}
 <div class="alert border-0 shadow-sm" style="background:#fff8e1;">
   <strong>Tell us your semester 🎓</strong>
   <div class="fw-semibold mt-2">Have you registered for this semester?</div>
