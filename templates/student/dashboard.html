@@ -3,9 +3,9 @@
 {% block content %}
 <div class="rounded-4 p-4 mb-3 text-white shadow-sm" style="background:#0b3d24;">
   <div class="small" style="opacity:.85;">NOUN Exam • MyLectureTime</div>
-  <h2 class="fw-bold mt-1 mb-1">Welcome back, {{ (current_user.full_name or current_user.username).split()[0] }} 👋</h2>
+  <h2 class="fw-bold mt-1 mb-1">{% if is_new_student %}Welcome to Progress, {{ (current_user.full_name or current_user.username).split()[0] }} 👋{% else %}Welcome back, {{ (current_user.full_name or current_user.username).split()[0] }} 👋{% endif %}</h2>
   <p class="mb-3" style="opacity:.9;">Learn unit by unit with Mr Fish or Miss Bella. Practise like the real exam.</p>
-  <form method="post" action="{{ url_for('open_study_course') }}">
+  {% if not is_new_student %}<form method="post" action="{{ url_for('open_study_course') }}">
     <div class="position-relative">
       <div class="input-group input-group-lg">
         <span class="input-group-text bg-white"><i class="bi bi-search text-success"></i></span>
@@ -14,7 +14,7 @@
       </div>
       <div id="dashDropdown" class="list-group position-absolute w-100 shadow" style="z-index:1050;display:none;"></div>
     </div>
-  </form>
+  </form>{% endif %}
 </div>
 <script>
 (function(){
@@ -39,9 +39,28 @@
 
 {% if is_new_student %}
 <div class="alert border-0 shadow-sm" style="background:#fff8e1;">
-  <strong>First, tell us your semester 🎓</strong>
-  <div class="small text-muted">Select your Faculty, Programme, Level and Semester below. Tick the courses you registered (untick any you didn't, tick your electives), then Add selected. Carryover or pending course? Search its code above to add it.</div>
+  <strong>Tell us your semester 🎓</strong>
+  <div class="fw-semibold mt-2">Have you registered for this semester?</div>
+  <div class="d-flex gap-3 mt-1">
+    <label class="form-check"><input class="form-check-input" type="radio" name="semester_registered_ui" value="yes"> <span class="form-check-label">Yes</span></label>
+    <label class="form-check"><input class="form-check-input" type="radio" name="semester_registered_ui" value="no"> <span class="form-check-label">No</span></label>
+  </div>
+  <div class="small text-muted mt-2" id="setupGuide">Select your Faculty, Programme, Level and Semester below, then pick your courses. This setup is compulsory before other pages.</div>
 </div>
+<script>
+(function(){
+  var guide=document.getElementById('setupGuide');
+  document.querySelectorAll('input[name="semester_registered_ui"]').forEach(function(r){
+    r.addEventListener('change',function(){
+      guide.textContent = r.value==='yes'
+        ? 'Great — select your Faculty, Programme, Level and Semester below and tick only the courses you registered (untick any you did not, tick your electives). Add carryover or pending courses by searching the course code. 24-unit limit applies.'
+        : 'No problem — select your Faculty, Programme, Level and Semester below and choose the courses you plan to do this semester. Add carryover or pending courses by searching the course code. 24-unit limit applies.';
+      var hidden=document.getElementById('semesterRegisteredHidden');
+      if(hidden) hidden.value=r.value;
+    });
+  });
+})();
+</script>
 <div class="card shadow-sm mb-3"><div class="card-body"><div class="mt-3">
       <label class="form-label fw-semibold small">Carryover or pending course? Add it:</label>
       <form method="post" action="{{ url_for('open_study_course') }}" class="input-group">

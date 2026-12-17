@@ -113,6 +113,21 @@ def _start_request_timer():
     g._request_started_at = time.perf_counter()
 
 
+@app.before_request
+def _require_dashboard_setup():
+    """New students must set up their dashboard (semester courses) first."""
+    if request.endpoint in (None, 'static', 'student_dashboard', 'logout',
+                            'add_many_study_courses', 'open_study_course',
+                            'api_materials_search', 'index', 'login', 'register',
+                            'reset_password', 'cron_email_reminders'):
+        return None
+    if current_user.is_authenticated and not current_user.is_teacher() \
+            and not getattr(current_user, 'onboarding_done', True):
+        flash('Please set up your dashboard first: tell us your semester and pick your courses.', 'warning')
+        return redirect(url_for('student_dashboard'))
+    return None
+
+
 @app.after_request
 def _log_slow_request(response):
     started = getattr(g, '_request_started_at', None)
@@ -521,6 +536,9 @@ def login():
         
         if user and user.check_password(password):
             login_user(user, remember=True)
+            if not user.is_teacher() and not getattr(user, 'onboarding_done', True):
+                flash('Welcome back! Please complete your dashboard setup: tell us your semester and pick your courses.', 'warning')
+                return redirect(url_for('student_dashboard'))
             flash(f'Welcome back, {user.full_name or user.username}!', 'success')
             
             next_page = request.args.get('next')
@@ -3314,6 +3332,7 @@ def open_study_course():
         course = StudyCourse(user_id=current_user.id, course_code=code,
                              course_title=catalogue.get(code, ''))
         db.session.add(course)
+        current_user.onboarding_done = True
         db.session.commit()
         _prebuild_picked_mocks([code], current_user.id)
         flash(f'{code} added to MyLectureTime. Total: {total + course_units} of {MAX_SEMESTER_UNITS} units.', 'success')
@@ -3341,6 +3360,11 @@ def add_many_study_courses():
             total += course_units
             added += 1
             added_codes.append(code)
+    if added:
+        current_user.onboarding_done = True
+        registered = request.form.get('semester_registered')
+        if registered in ('yes', 'no'):
+            current_user.semester_registered = registered == 'yes'
     db.session.commit()
     _prebuild_picked_mocks(added_codes, current_user.id)
     flash(f'{added} semester course(s) added to My courses. Total: {total} of {MAX_SEMESTER_UNITS} units.', 'success')
@@ -4558,6 +4582,8 @@ def ensure_whatsapp_user_columns():
         'email_reminders_enabled': 'BOOLEAN NOT NULL DEFAULT FALSE',
         'email_reminder_time': "VARCHAR(5) NOT NULL DEFAULT '08:00'",
         'email_reminder_last_sent': 'VARCHAR(10) NULL',
+        'onboarding_done': 'BOOLEAN NOT NULL DEFAULT FALSE',
+        'semester_registered': 'BOOLEAN NULL',
     }
     existing = {column['name'] for column in inspect(db.engine).get_columns('users')}
     with db.engine.begin() as connection:
@@ -4565,6 +4591,13 @@ def ensure_whatsapp_user_columns():
             if column_name not in existing:
                 connection.execute(text(f'ALTER TABLE users ADD COLUMN {column_name} {sql_type}'))
                 app.logger.info('Added users.%s for WhatsApp reminder preferences.', column_name)
+        # Students who already picked courses have done their setup.
+        try:
+            connection.execute(text(
+                "UPDATE users SET onboarding_done = TRUE WHERE onboarding_done = FALSE "
+                "AND id IN (SELECT DISTINCT user_id FROM study_courses)"))
+        except Exception:
+            pass
 
 
 # ==================== INITIALIZE DATABASE ====================
