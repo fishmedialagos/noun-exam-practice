@@ -431,9 +431,8 @@ def register():
         password = request.form.get('password', '')
         full_name = request.form.get('full_name', '').strip()
         faculty = request.form.get('faculty', '').strip()
-        raw_whatsapp = request.form.get('whatsapp_number', '').strip()
-        reminders_enabled = request.form.get('whatsapp_reminders_enabled') == 'on'
-        reminder_time = request.form.get('whatsapp_reminder_time', '08:00').strip() or '08:00'
+        reminders_enabled = request.form.get('email_reminders_enabled') == 'on'
+        reminder_time = request.form.get('email_reminder_time', '08:00').strip() or '08:00'
 
         if not all([matric_no, email, password, full_name]):
             flash('Please fill in all required fields (including Matric Number).', 'danger')
@@ -448,16 +447,11 @@ def register():
             return redirect(url_for('register'))
 
         try:
-            whatsapp_number = _normalise_whatsapp_number(raw_whatsapp)
             datetime.strptime(reminder_time, '%H:%M')
             if int(reminder_time.split(':')[1]) not in (0, 15, 30, 45):
                 raise ValueError('Choose a reminder time on a 15-minute interval.')
         except ValueError as exc:
             flash(str(exc), 'danger')
-            return redirect(url_for('register'))
-
-        if reminders_enabled and not whatsapp_number:
-            flash('Enter your WhatsApp number to enable daily learning reminders.', 'danger')
             return redirect(url_for('register'))
 
         user = User(
@@ -467,10 +461,8 @@ def register():
             full_name=full_name,
             faculty=faculty,
             role='student',
-            whatsapp_number=whatsapp_number,
-            whatsapp_reminders_enabled=reminders_enabled,
-            whatsapp_reminder_time=reminder_time,
-            whatsapp_opted_in_at=datetime.utcnow() if reminders_enabled else None,
+            email_reminders_enabled=reminders_enabled,
+            email_reminder_time=reminder_time,
         )
         user.set_password(password)
         db.session.add(user)
