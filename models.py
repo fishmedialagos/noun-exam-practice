@@ -23,6 +23,9 @@ class User(UserMixin, db.Model):
     whatsapp_opted_in_at = db.Column(db.DateTime)
     whatsapp_opted_out_at = db.Column(db.DateTime)
     whatsapp_reminder_last_sent = db.Column(db.String(10))  # YYYY-MM-DD in the student's reminder timezone
+    email_reminders_enabled = db.Column(db.Boolean, nullable=False, default=False)
+    email_reminder_time = db.Column(db.String(5), nullable=False, default='08:00')
+    email_reminder_last_sent = db.Column(db.String(10))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     
     attempts = db.relationship('Attempt', backref='student', lazy='dynamic')

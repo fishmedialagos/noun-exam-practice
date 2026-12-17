@@ -281,6 +281,74 @@ def send_due_whatsapp_learning_reminders(now=None):
     return result
 
 
+
+def _send_email_learning_reminder(user):
+    """Send one daily study reminder by email via Brevo API (free tier)."""
+    api_key = os.environ.get('BREVO_API_KEY')
+    sender = os.environ.get('SMTP_FROM', 'fishmedialagos@gmail.com')
+    if not api_key or not user.email:
+        return False
+    first_name = (user.full_name or user.username or 'Student').strip().split()[0]
+    base = os.environ.get('PUBLIC_BASE_URL', 'https://noun-exam.onrender.com').rstrip('/')
+    try:
+        r = requests.post(
+            'https://api.brevo.com/v3/smtp/email',
+            headers={'api-key': api_key, 'Content-Type': 'application/json', 'Accept': 'application/json'},
+            json={
+                'sender': {'name': 'NOUN Exam', 'email': sender},
+                'to': [{'email': user.email}],
+                'subject': 'Time to study, ' + first_name + ' 📚',
+                'textContent': (f"Hello {first_name},\n\nThis is your daily NOUN Exam study reminder. "
+                                f"Continue your mock exams and course materials here: {base}/learning\n\n"
+                                "Small daily practice beats last-minute cramming. You can turn these reminders "
+                                "off anytime in your account settings.\n\n— NOUN Exam"),
+            },
+            timeout=20,
+        )
+        if r.status_code >= 400:
+            app.logger.warning('Brevo reminder failed HTTP %s: %s', r.status_code, r.text[:300])
+            return False
+        return True
+    except Exception:
+        app.logger.exception('Email reminder send failed')
+        return False
+
+
+def send_due_email_learning_reminders(now=None):
+    """Send reminders due in the current 15-minute Lagos slot, once per student per day."""
+    local_now = now or datetime.now(ZoneInfo('Africa/Lagos'))
+    today_key = local_now.strftime('%Y-%m-%d')
+    current_slot = (local_now.hour, (local_now.minute // 15) * 15)
+    users = User.query.filter(User.email_reminders_enabled.is_(True), User.email.isnot(None)).all()
+    result = {'sent': 0, 'failed': 0, 'not_due': 0, 'skipped_already_sent': 0}
+    for user in users:
+        try:
+            hour, minute = (user.email_reminder_time or '08:00').split(':', 1)
+            desired = (int(hour), (int(minute) // 15) * 15)
+        except (ValueError, TypeError):
+            result['failed'] += 1
+            continue
+        if desired != current_slot:
+            result['not_due'] += 1
+            continue
+        if user.email_reminder_last_sent == today_key:
+            result['skipped_already_sent'] += 1
+            continue
+        if _send_email_learning_reminder(user):
+            user.email_reminder_last_sent = today_key
+            db.session.commit()
+            result['sent'] += 1
+        else:
+            result['failed'] += 1
+    return result
+
+
+@app.route('/cron/email-reminders', methods=['POST', 'GET'])
+def cron_email_reminders():
+    """Timer trigger: sends only reminders due now, once per student per day."""
+    return jsonify(send_due_email_learning_reminders())
+
+
 # ==================== AUTH ROUTES ====================
 
 @app.route('/')
@@ -354,49 +422,27 @@ def register():
     return render_template('register.html')
 
 
-@app.route('/learning/reminder-settings', methods=['GET', 'POST'])
+@app.route('/settings/email-reminders', methods=['GET', 'POST'])
 @login_required
 def whatsapp_reminder_settings():
-    """Let students manage their WhatsApp number, daily reminder consent and preferred time."""
-    if current_user.is_teacher():
-        return redirect(url_for('admin_dashboard'))
-
+    """Daily email study reminder settings (route name kept for existing links)."""
     if request.method == 'POST':
-        raw_number = request.form.get('whatsapp_number', '').strip()
-        enabled = request.form.get('whatsapp_reminders_enabled') == 'on'
-        reminder_time = request.form.get('whatsapp_reminder_time', '08:00').strip() or '08:00'
-        previous_enabled = bool(current_user.whatsapp_reminders_enabled)
-        previous_number = current_user.whatsapp_number
-
-        try:
-            number = _normalise_whatsapp_number(raw_number)
-            datetime.strptime(reminder_time, '%H:%M')
-            if int(reminder_time.split(':')[1]) not in (0, 15, 30, 45):
-                raise ValueError('Choose a reminder time on a 15-minute interval.')
-        except ValueError as exc:
-            flash(str(exc), 'danger')
+        enabled = request.form.get('email_reminders_enabled') == 'on'
+        reminder_time = request.form.get('email_reminder_time', '08:00').strip() or '08:00'
+        if not re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', reminder_time):
+            flash('Choose a valid reminder time.', 'danger')
             return redirect(url_for('whatsapp_reminder_settings'))
-
-        if enabled and not number:
-            flash('Enter your WhatsApp number before enabling reminders.', 'danger')
+        if enabled and not current_user.email:
+            flash('Add an email address to your account first.', 'danger')
             return redirect(url_for('whatsapp_reminder_settings'))
-
-        current_user.whatsapp_number = number
-        current_user.whatsapp_reminders_enabled = enabled
-        current_user.whatsapp_reminder_time = reminder_time
-        if enabled and (not previous_enabled or number != previous_number):
-            # Changing the destination number requires the student to confirm consent again.
-            current_user.whatsapp_opted_in_at = datetime.utcnow()
-            current_user.whatsapp_opted_out_at = None
-            current_user.whatsapp_reminder_last_sent = None
-        elif not enabled and previous_enabled:
-            current_user.whatsapp_opted_out_at = datetime.utcnow()
+        current_user.email_reminders_enabled = enabled
+        current_user.email_reminder_time = reminder_time
+        if enabled:
+            current_user.email_reminder_last_sent = None
         db.session.commit()
-        flash('Your WhatsApp reminder preferences have been saved.', 'success')
+        flash('Daily email reminders ' + ('enabled.' if enabled else 'turned off.'), 'success')
         return redirect(url_for('whatsapp_reminder_settings'))
-
-    return render_template('student/whatsapp_reminder_settings.html')
-
+    return render_template('student/email_reminder_settings.html')
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
@@ -822,7 +868,7 @@ def course_materials():
     faculties = sorted(list(set(c.get('faculty') for c in courses if c.get('faculty'))))
     
     return render_template('materials/index.html', 
-                           courses=filtered[:100], 
+                           courses=filtered[:500], 
                            total_count=len(filtered),
                            faculties=faculties, 
                            current_faculty=faculty,
@@ -882,12 +928,13 @@ def _resolve_material(course_code):
 
     # Priority order: local/cache handled above; remote candidates:
     # 1) nounupdate.com direct file  2) timetable url  3) official NOUN patterns
-    candidates = [
-        f"https://nounupdate.com/file-course-materials/{code}.pdf",
-        f"https://nounupdate.com/file-course-materials/{code}_0.pdf",
-    ]
+    candidates = []
     if matched_url:
         candidates.append(matched_url)
+    candidates.extend([
+        f"https://nounupdate.com/file-course-materials/{code}.pdf",
+        f"https://nounupdate.com/file-course-materials/{code}_0.pdf",
+    ])
     candidates.extend([
         f"https://nou.edu.ng/coursewarecontent/{code}.pdf",
         f"https://nou.edu.ng/coursewarecontent/{code}_0.pdf",
@@ -4272,6 +4319,9 @@ def ensure_whatsapp_user_columns():
         'whatsapp_opted_in_at': 'TIMESTAMP NULL',
         'whatsapp_opted_out_at': 'TIMESTAMP NULL',
         'whatsapp_reminder_last_sent': 'VARCHAR(10) NULL',
+        'email_reminders_enabled': 'BOOLEAN NOT NULL DEFAULT FALSE',
+        'email_reminder_time': "VARCHAR(5) NOT NULL DEFAULT '08:00'",
+        'email_reminder_last_sent': 'VARCHAR(10) NULL',
     }
     existing = {column['name'] for column in inspect(db.engine).get_columns('users')}
     with db.engine.begin() as connection:
