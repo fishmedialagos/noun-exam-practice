@@ -1329,10 +1329,15 @@ def _split_modules_units(full_text):
                     title = next_line
                     i += 1
 
+            # Running page headers repeat "MODULE n" on every page of the
+            # same module: ignore repeats instead of splitting the module
+            # into fragments (which lost/misassigned its units).
+            if current_mod is not None and current_mod.get('label') == f'Module {num}':
+                continue
             flush_mod()
             current_mod = {
                 'label': f'Module {num}',
-                'title': title or f'Module {num}',
+                'title': title if title and title.lower() not in ('module', f'module {num}') else f'Module {num}',
                 'units': [],
                 'body': '',
             }
@@ -2304,7 +2309,7 @@ def _learning_reading_blocks(raw_text):
 
 _LEARNING_UNITS_MEMORY_CACHE = OrderedDict()
 _LEARNING_UNITS_MEMORY_LIMIT = 6
-_LEARNING_UNITS_CACHE_VERSION = 1
+_LEARNING_UNITS_CACHE_VERSION = 2
 
 
 def _learning_units_for_course(course):
