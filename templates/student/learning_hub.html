@@ -84,14 +84,14 @@
   {% endif %}
  </div>
  <div class="col-lg-8">
-   <div class="card mb-3"><div class="card-header fw-semibold"><i class="bi bi-calendar3 text-success me-1"></i>See my semester courses</div><div class="card-body">
+   <div class="card mb-3 border-0 shadow-sm" style="background:#0b3d24;color:#fff;"><div class="card-header fw-semibold border-0" style="background:transparent;color:#fff;"><i class="bi bi-calendar3 me-1" style="color:#e8b400;"></i>See my semester courses</div><div class="card-body">
     <div class="row g-2">
       <div class="col-6"><select class="form-select" id="raFaculty"><option value="">Select Faculty</option></select></div>
       <div class="col-6"><select class="form-select" id="raProgramme"><option value="">Select Programme</option></select></div>
       <div class="col-6"><select class="form-select" id="raLevel"><option value="">Select Level</option></select></div>
       <div class="col-6"><select class="form-select" id="raSemester"><option value="">Select Semester</option></select></div>
     </div>
-    <p class="small text-muted mt-2 mb-2" id="raSummary">Select your faculty, programme, level and semester to see your courses. Confirm on your NOUN portal.</p>
+    <p class="small mt-2 mb-2" style="opacity:.85;" id="raSummary">Select your faculty, programme, level and semester to see your courses. Confirm on your NOUN portal.</p>
     <div id="raList"></div>
    </div></div>
 <script>
@@ -116,12 +116,14 @@
   S.onchange=function(){
     if(S.value===''){list.innerHTML='';return;}
     var courses=data.faculties[F.value].programmes[P.value].levels[L.value].semesters[S.value].courses;
-    sum.textContent=courses.length+' courses this semester. Tap a course to start learning, or add them all to My courses.';
-    var html='<form method="post" action="/learning/courses/add-many">';
-    courses.forEach(function(c){ html+='<input type="hidden" name="course_codes" value="'+esc(c.code)+'">'; });
-    html+='<button class="btn btn-noun w-100 mb-2"><i class="bi bi-plus-circle me-1"></i>Add all to My courses</button></form>';
+    sum.textContent=courses.length+' courses this semester. Compulsory courses are ticked; tick the elective(s) you picked, then add selected.';
+    var html='<form method="post" action="/learning/courses/add-many" id="raAddForm">'
+      +'<button class="btn w-100 mb-2" style="background:#e8b400;color:#1a1a1a;font-weight:700;"><i class="bi bi-plus-circle me-1"></i>Add selected to My courses</button>';
     html+='<div class="d-grid gap-2">'+courses.map(function(c){
-      return '<div class="border rounded p-3">'
+      var elective=(c.status||'').toUpperCase().indexOf('E')===0;
+      return '<div class="border rounded p-3 bg-white text-dark">'
+        +'<div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="course_codes" value="'+esc(c.code)+'" id="ra-'+esc(c.code)+'"'+(elective?'':' checked')+'>'
+        +'<label class="form-check-label small fw-semibold" for="ra-'+esc(c.code)+'">'+(elective?'Elective — tick if you picked it':'Compulsory')+'</label></div>'
         +'<div class="d-flex justify-content-between align-items-start gap-2"><div>'
         +'<strong>'+esc(c.code)+'</strong> <span class="text-muted small">'+esc(c.title)+'</span>'
         +'<div class="small text-muted">'+esc(c.units||'')+' unit(s)'+(c.status?' • '+esc(c.status):'')+'</div></div>'
@@ -131,7 +133,7 @@
         +'<button class="btn btn-noun w-100">🎓 Start Learning</button></form>'
         +'<a class="btn w-100" style="background:#e8b400;color:#1a1a1a;font-weight:700;" href="/materials/'+esc(c.code)+'/mock">📝 Practice Exam</a>'
         +'</div></div>';
-    }).join('')+'</div>';
+    }).join('')+'</div></form>';
     list.innerHTML=html;
   };
 })();
@@ -145,7 +147,7 @@
        <a class="btn btn-sm btn-noun" href="{{ url_for('learning_classroom', course_id=c.id) }}">🎓 Start Learning</a>
        <a class="btn btn-sm" style="background:#e8b400;color:#1a1a1a;font-weight:700;" href="{{ url_for('launch_course_mock_exam', course_code=c.course_code) }}">📝 Practice Exam</a>
        <a class="btn btn-sm btn-outline-secondary" title="Download material" target="_blank" href="{{ url_for('download_material', course_code=c.course_code, action='download') }}"><i class="bi bi-download"></i></a>
-     </div></div><form method="post" action="{{ url_for('delete_study_course', course_id=c.id) }}" onsubmit="return confirm('Remove this course and its tasks?')"><button class="btn btn-sm btn-outline-danger" title="Remove"><i class="bi bi-trash"></i></button></form></div></div>{% endfor %}
+     </div></div><form method="post" action="{{ url_for('delete_study_course', course_id=c.id) }}" onsubmit="return confirm('Remove this course and its tasks?')"><button class="btn btn-sm btn-outline-danger" title="Remove course"><i class="bi bi-trash me-1"></i>Remove</button></form></div></div>{% endfor %}
    </div></div></div>
 
    <div class="card"><div class="card-header">My study tasks</div><div class="card-body">
