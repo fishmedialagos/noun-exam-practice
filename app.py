@@ -2076,8 +2076,7 @@ def _get_or_create_course_mock_exam(course_code, current_user_id=None):
     # auto-generated exams are deliberately bypassed because they used the
     # previous sentence-cloze generator and may contain weak questions.
     existing_exams = Exam.query.filter(
-        (db.func.upper(Exam.course_code) == code) &
-        (Exam.total_questions >= 20)
+        db.func.upper(Exam.course_code) == code
     ).order_by(Exam.total_questions.desc()).all()
     for existing in existing_exams:
         # A merged bank that already holds enough validated questions is
@@ -2087,10 +2086,10 @@ def _get_or_create_course_mock_exam(course_code, current_user_id=None):
             bank_size = existing.questions.count()
         except Exception:
             bank_size = existing.total_questions or 0
-        if existing.is_published and bank_size >= 70:
+        if existing.is_published and bank_size >= 140:
             return existing, False
         description = (existing.description or '')
-        if '[AI-QA-V3]' in description:
+        if '[AI-QA-V3]' in description and bank_size >= 140:
             return existing, False
         # Earlier AI-generated exams (including V2) must not be mistaken for
         # manually curated exams; allow a fresh V3 generation to replace them.
@@ -2099,7 +2098,7 @@ def _get_or_create_course_mock_exam(course_code, current_user_id=None):
             '[ai-qa-v2]' in description_lower or
             'auto-generated computer-based mock examination' in description_lower
         )
-        if not is_legacy_ai_exam:
+        if not is_legacy_ai_exam and bank_size >= 140:
             return existing, False
 
     # Determine credit units, title, and faculty
@@ -2261,6 +2260,34 @@ def _get_or_create_course_mock_exam(course_code, current_user_id=None):
             legacy.is_published = False
     db.session.commit()
     return new_exam, True
+
+
+_PREBUILDING = set()
+
+def _prebuild_picked_mocks(codes, user_id):
+    """Build 140-question banks (200 for 3-unit) in the background for
+    courses a student picked, so Practice Exam is ready when they tap it."""
+    import threading
+    todo = []
+    for code in codes or []:
+        code = (code or '').strip().upper()
+        if code and code not in _PREBUILDING:
+            _PREBUILDING.add(code)
+            todo.append(code)
+    if not todo:
+        return
+    def worker():
+        with app.app_context():
+            for code in todo:
+                try:
+                    exam, _ = _get_or_create_course_mock_exam(code, user_id)
+                    app.logger.info('Prebuild %s: %s', code,
+                                    exam.questions.count() if exam else 'failed')
+                except Exception:
+                    app.logger.exception('Prebuild failed for %s', code)
+                finally:
+                    _PREBUILDING.discard(code)
+    threading.Thread(target=worker, daemon=True).start()
 
 
 @app.route('/materials/<course_code>/mock')
@@ -3248,7 +3275,9 @@ def learning_hub():
     completed_count = sum(1 for t in tasks if t.completed)
     return render_template('student/learning_hub.html', courses=courses, tasks=tasks, today=today,
                            pending_count=len(pending), completed_count=completed_count,
-                           course_catalogue=load_learning_course_catalogue())
+                           course_catalogue=load_learning_course_catalogue(),
+                           units_map=_course_units_map(),
+                           total_units=_student_total_units(current_user.id))
 
 
 @app.route('/learning/course/add', methods=['POST'])
@@ -3294,6 +3323,7 @@ def open_study_course():
                              course_title=catalogue.get(code, ''))
         db.session.add(course)
         db.session.commit()
+        _prebuild_picked_mocks([code], current_user.id)
         flash(f'{code} added to MyLectureTime. Total: {total + course_units} of {MAX_SEMESTER_UNITS} units.', 'success')
     return redirect(url_for('learning_classroom', course_id=course.id))
 
@@ -3306,7 +3336,7 @@ def add_many_study_courses():
     catalogue = load_learning_course_catalogue()
     units_map = _course_units_map()
     total = _student_total_units(current_user.id)
-    added, skipped = 0, []
+    added, skipped, added_codes = 0, [], []
     for code in codes:
         if code in catalogue and not StudyCourse.query.filter_by(
                 user_id=current_user.id, course_code=code).first():
@@ -3318,7 +3348,9 @@ def add_many_study_courses():
                                        course_title=catalogue.get(code, '')))
             total += course_units
             added += 1
+            added_codes.append(code)
     db.session.commit()
+    _prebuild_picked_mocks(added_codes, current_user.id)
     flash(f'{added} semester course(s) added to My courses. Total: {total} of {MAX_SEMESTER_UNITS} units.', 'success')
     if skipped:
         flash('Not added (24-unit semester limit): ' + ', '.join(skipped) +

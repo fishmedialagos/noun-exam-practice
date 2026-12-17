@@ -7,28 +7,7 @@
     <h2 class="mb-0">Available Exam Practice Questions</h2>
 </div>
 
-<div class="card mb-4">
-    <div class="card-body">
-        <form method="GET" class="row g-3">
-            <div class="col-md-5">
-                <input type="text" name="search" class="form-control" placeholder="Search by title or course code..." value="{{ search or '' }}">
-            </div>
-            <div class="col-md-4">
-                <select name="faculty" class="form-select">
-                    <option value="">All Faculties</option>
-                    {% for f in faculties %}
-                    <option value="{{ f }}" {% if selected_faculty == f %}selected{% endif %}>{{ f }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="col-md-3">
-                <button type="submit" class="btn btn-noun w-100">
-                    <i class="bi bi-search me-1"></i>Filter
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
+
 
 {% if exams %}
 <div class="row g-3">
