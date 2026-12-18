@@ -120,7 +120,7 @@ def _require_dashboard_setup():
     if request.endpoint in (None, 'static', 'student_dashboard', 'logout',
                             'add_many_study_courses', 'open_study_course', 'confirm_current_semester',
                             'api_materials_search', 'index', 'login', 'register',
-                            'reset_password', 'cron_email_reminders'):
+                            'reset_password', 'cron_email_reminders', 'result_checker'):
         return None
     if current_user.is_authenticated and not current_user.is_teacher() and (
             not getattr(current_user, 'onboarding_done', True)
@@ -960,6 +960,11 @@ def ai_lecturer_ask():
 
 
 # ==================== COURSE MATERIALS (E-COURSEWARE) ====================
+
+@app.route('/result')
+def result_checker():
+    return render_template('result_checker.html')
+
 
 @app.route('/materials')
 def course_materials():
