@@ -1,47 +1,39 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+{% extends "base.html" %}
+{% block title %}NOUN Result Checker{% endblock %}
+{% block content %}
 <meta name="referrer" content="no-referrer">
-<title>NOUN Result Checker</title>
 <style>
-  *{box-sizing:border-box}
-  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f7f1df;color:#17301f}
-  .phone{max-width:480px;margin:0 auto;padding:0 0 28px}
-  header{background:#0b3d24;color:#fff;padding:24px 18px 22px;border-radius:0 0 22px 22px;text-align:center}
-  .brand{color:#f2c94c;font-weight:800;font-size:13px;letter-spacing:.04em}
-  h1{font-size:28px;line-height:1.15;margin:10px 0 8px}
-  .sub{color:#dcead9;font-size:15px;line-height:1.45;margin:0}
-  .card{background:#fff;margin:16px 14px;border-radius:16px;padding:18px 16px;box-shadow:0 2px 10px rgba(11,61,36,.10)}
-  label{display:block;font-weight:800;color:#0b3d24;margin-bottom:8px}
-  input{width:100%;padding:15px 12px;border:2px solid #cbd8cb;border-radius:12px;font-size:17px;text-transform:uppercase}
-  input:focus{outline:none;border-color:#0b3d24}
-  .btn{display:block;width:100%;text-align:center;border:0;cursor:pointer;font-weight:800;border-radius:12px;padding:16px 14px;margin-top:14px;font-size:17px;background:#f2c94c;color:#0b3d24}
-  .hint{display:none;color:#8a2b2b;font-size:14px;margin:10px 0 0}
-  .small{font-size:13px;color:#5a6b5e;line-height:1.55;text-align:center;margin:14px 4px 0}
-  footer{padding:2px 20px;color:#6b7a6e;font-size:12px;line-height:1.55;text-align:center}
+  .rc-wrap{max-width:480px;margin:0 auto}
+  .rc-head{background:#0b3d24;color:#fff;padding:24px 18px 22px;border-radius:22px;text-align:center}
+  .rc-brand{color:#f2c94c;font-weight:800;font-size:13px;letter-spacing:.04em}
+  .rc-head h1{font-size:28px;line-height:1.15;margin:10px 0 8px}
+  .rc-sub{color:#dcead9;font-size:15px;line-height:1.45;margin:0}
+  .rc-badge{display:inline-block;background:#f2c94c;color:#0b3d24;font-weight:800;border-radius:999px;padding:6px 14px;margin:14px 0 0;font-size:14px}
+  .rc-card{background:#fff;margin:16px 0;border-radius:16px;padding:18px 16px;box-shadow:0 2px 10px rgba(11,61,36,.10)}
+  .rc-card label{display:block;font-weight:800;color:#0b3d24;margin-bottom:8px}
+  .rc-card input{width:100%;padding:15px 12px;border:2px solid #cbd8cb;border-radius:12px;font-size:17px;text-transform:uppercase}
+  .rc-card input:focus{outline:none;border-color:#0b3d24}
+  .rc-btn{display:block;width:100%;text-align:center;border:0;cursor:pointer;font-weight:800;border-radius:12px;padding:16px 14px;margin-top:14px;font-size:17px;background:#f2c94c;color:#0b3d24}
+  .rc-hint{display:none;color:#8a2b2b;font-size:14px;margin:10px 0 0}
+  .rc-small{font-size:13px;color:#5a6b5e;line-height:1.55;text-align:center;margin:14px 4px 0}
+  .rc-foot{padding:2px 20px;color:#6b7a6e;font-size:12px;line-height:1.55;text-align:center}
 </style>
-</head>
-<body>
-<div class="phone">
-  <header>
-    <div class="brand">NOUN EXAM • MYLECTURETIME</div>
+<div class="rc-wrap">
+  <div class="rc-head">
+    <div class="rc-brand">NOUN EXAM • MYLECTURETIME</div>
     <h1>NOUN Result Checker 🎓</h1>
-    <p class="sub">Check your semester results instantly.<br>Enter your matriculation number.</p>
-    <p style="display:inline-block;background:#f2c94c;color:#0b3d24;font-weight:800;border-radius:999px;padding:6px 14px;margin:14px 0 0;font-size:14px">🔒 Protected result checker</p>
-  </header>
-
-  <section class="card">
+    <p class="rc-sub">Check your semester results instantly.<br>Enter your matriculation number.</p>
+    <p class="rc-badge">🔒 Protected result checker</p>
+  </div>
+  <section class="rc-card">
     <label for="matric">Your Matric Number</label>
     <input id="matric" placeholder="e.g. NOU123456789" autocomplete="off" inputmode="text">
-    <p class="hint" id="hint">Please enter a valid matric number, e.g. NOU123456789</p>
-    <button class="btn" id="check" type="button">Check Result Now ↗</button>
-    <p class="small" id="fallback" style="display:none">Result tab did not open? <a id="fallbackLink" href="#" target="_blank" rel="noopener noreferrer" style="font-weight:800;color:#0b3d24">Tap here to open your result</a></p>
-    <p class="small">Your result opens on NOUN's official result page in a new tab. We do not save your matric number.</p>
+    <p class="rc-hint" id="hint">Please enter a valid matric number, e.g. NOU123456789</p>
+    <button class="rc-btn" id="check" type="button">Check Result Now ↗</button>
+    <p class="rc-small" id="fallback" style="display:none">Result tab did not open? <a id="fallbackLink" href="#" target="_blank" rel="noopener noreferrer" style="font-weight:800;color:#0b3d24">Tap here to open your result</a></p>
+    <p class="rc-small">Your result opens on NOUN's official result page in a new tab. We do not save your matric number.</p>
   </section>
-
-  <footer>NOUN Exam / MyLectureTime is a student support platform, not the official NOUN website.</footer>
+  <div class="rc-foot">NOUN Exam / MyLectureTime is a student support platform, not the official NOUN website.</div>
 </div>
 <script>
 const input = document.getElementById('matric');
@@ -68,5 +60,4 @@ input.addEventListener('keydown', function (e) {
   if (e.key === 'Enter') checkResult();
 });
 </script>
-</body>
-</html>
+{% endblock %}
