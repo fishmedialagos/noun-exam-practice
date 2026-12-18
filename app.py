@@ -3,6 +3,7 @@ from flask_login import LoginManager, login_user, logout_user, login_required, c
 from datetime import datetime, timedelta
 import json
 import os
+import threading
 import requests
 import csv
 import io
@@ -23,7 +24,7 @@ except ImportError:
     pass
 
 from config import Config
-from models import db, User, Exam, Question, Attempt, StudyCourse, StudyTask, StudyUnitProgress, UnitReadingProgress, UnitAssessmentAttempt, CourseMaterialReview, LearningContentDraft, StudyTutorMessage, UnitFlashcard
+from models import db, User, Exam, Question, Attempt, StudyCourse, StudyTask, StudyUnitProgress, UnitReadingProgress, UnitAssessmentAttempt, UnitTmaBank, CourseMaterialReview, LearningContentDraft, StudyTutorMessage, UnitFlashcard
 
 # Course catalogue used by the student learning planner
 def load_learning_course_catalogue():
@@ -2639,6 +2640,13 @@ def update_unit_reading_progress(course_id, unit_number):
     if row.progress_percent >= 90:
         row.completed = True
     db.session.commit()
+    # Student has started reading: build this unit's TMA in the background now,
+    # so it is ready the moment they finish reading instead of generating on click.
+    try:
+        if not UnitTmaBank.query.filter_by(course_code=course.course_code, unit_number=unit_number).first():
+            _build_tma_bank(course.course_code, course.course_title, unit_number, units[unit_number - 1])
+    except Exception:
+        pass
     return jsonify({'ok': True, 'percent': row.progress_percent, 'completed': row.completed})
 
 
@@ -3195,6 +3203,53 @@ def learning_unit_flashcards(course_id, unit_number):
     )
 
 
+
+_TMA_BUILDING = set()
+
+def _build_tma_bank(course_code, course_title, unit_number, unit):
+    """Generate a unit's Tutor-Marked Assignment once and cache it for every student."""
+    key = (course_code, unit_number)
+    if key in _TMA_BUILDING:
+        return
+    _TMA_BUILDING.add(key)
+    def work():
+        with app.app_context():
+            try:
+                if UnitTmaBank.query.filter_by(course_code=course_code, unit_number=unit_number).first():
+                    return
+                body = (unit.get('body') or '').strip()
+                if len(body) < 300:
+                    return
+                from question_generator import generate_mock_exam_questions
+                module = {'label': 'Module', 'title': unit.get('module_title') or 'Course content',
+                          'units': [{'label': unit.get('label') or f'Unit {unit_number}',
+                                     'title': unit.get('title') or f'Unit {unit_number}', 'body': body}]}
+                generated = generate_mock_exam_questions([module], course_code=course_code,
+                    course_title=course_title or course_code, target_count=10, question_types=('mcq',))
+                questions = []
+                for item in generated:
+                    if not isinstance(item, dict) or item.get('question_type') != 'mcq':
+                        continue
+                    options = [str(item.get('option_' + l) or '').strip() for l in 'abcd']
+                    letter = str(item.get('correct_answer') or '').strip().upper()
+                    qtext = str(item.get('question_text') or '').strip()
+                    if len(options) == 4 and all(options) and len(set(o.casefold() for o in options)) == 4 and letter in 'ABCD' and qtext:
+                        questions.append({'question': qtext, 'options': options, 'answer': 'ABCD'.index(letter),
+                                          'explanation': item.get('explanation') or 'Review the relevant section of the course material.'})
+                    if len(questions) >= 10:
+                        break
+                if len(questions) >= 8:
+                    db.session.add(UnitTmaBank(course_code=course_code, unit_number=unit_number,
+                                               questions_json=json.dumps(questions)))
+                    db.session.commit()
+                    app.logger.info('TMA bank built for %s unit %s (%s questions).', course_code, unit_number, len(questions))
+            except Exception:
+                db.session.rollback()
+                app.logger.exception('TMA bank build failed for %s unit %s', course_code, unit_number)
+            finally:
+                _TMA_BUILDING.discard(key)
+    threading.Thread(target=work, daemon=True).start()
+
 @app.route('/learning/course/<int:course_id>/unit/<int:unit_number>/test', methods=['GET', 'POST'])
 @login_required
 def learning_unit_test(course_id, unit_number):
@@ -3217,6 +3272,14 @@ def learning_unit_test(course_id, unit_number):
         return redirect(url_for('learning_classroom', course_id=course.id))
 
     if request.method == 'POST' and request.form.get('action') == 'generate':
+        bank = UnitTmaBank.query.filter_by(course_code=course.course_code, unit_number=unit_number).first()
+        if bank:
+            attempt = UnitAssessmentAttempt(user_id=current_user.id, study_course_id=course.id,
+                                            unit_number=unit_number, questions_json=bank.questions_json,
+                                            total_questions=len(json.loads(bank.questions_json)))
+            db.session.add(attempt); db.session.commit()
+            return redirect(url_for('learning_unit_test_take', course_id=course.id,
+                                     unit_number=unit_number, attempt_id=attempt.id))
         # Students can practise immediately. Admin-approved banks remain a separate
         # quality-improvement resource and are not a prerequisite for practice.
         try:

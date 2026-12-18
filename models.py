@@ -159,6 +159,16 @@ class UnitReadingProgress(db.Model):
     __table_args__ = (db.UniqueConstraint('user_id', 'study_course_id', 'unit_number', name='uq_unit_reading_student_course_unit'),)
 
 
+class UnitTmaBank(db.Model):
+    __tablename__ = 'unit_tma_banks'
+    id = db.Column(db.Integer, primary_key=True)
+    course_code = db.Column(db.String(20), nullable=False, index=True)
+    unit_number = db.Column(db.Integer, nullable=False)
+    questions_json = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    __table_args__ = (db.UniqueConstraint('course_code', 'unit_number', name='uq_tma_bank_course_unit'),)
+
+
 class UnitAssessmentAttempt(db.Model):
     __tablename__ = 'unit_assessment_attempts'
     id = db.Column(db.Integer, primary_key=True)
