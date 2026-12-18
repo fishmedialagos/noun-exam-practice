@@ -29,7 +29,7 @@
       <div class="d-flex mb-3 {% if message.role == 'user' %}justify-content-end{% else %}justify-content-start{% endif %}">
         <div class="tutor-bubble {% if message.role == 'user' %}tutor-user{% else %}tutor-assistant{% endif %}">
           <div class="small fw-semibold mb-1">{% if message.role == 'user' %}You{% else %}NOUN AI Study Tutor{% endif %}</div>
-          <div class="tutor-message">{{ message.content }}</div>
+          <div class="tutor-message">{{ message.content|safe_bold }}</div>
           <div class="small opacity-75 mt-2">{{ message.created_at.strftime('%d %b %Y, %I:%M %p') }}</div>
         </div>
       </div>

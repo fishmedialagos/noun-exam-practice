@@ -145,9 +145,29 @@ def safe_bold_filter(text):
     if not text:
         return ''
     import markupsafe
-    escaped = markupsafe.escape(str(text))
-    rendered = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', str(escaped))
-    return markupsafe.Markup(rendered)
+    escaped = str(markupsafe.escape(str(text)))
+    rendered = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', escaped)
+    rendered = rendered.replace('**', '')
+    # Markdown-lite lists: "- item" bullets and "1. item" lines become real list items.
+    lines = rendered.split('\n')
+    out, in_list = [], False
+    for line in lines:
+        stripped = line.strip()
+        bullet = re.match(r'^[-*]\s+(.*)$', stripped)
+        numbered = re.match(r'^\d+[.)]\s+(.*)$', stripped)
+        if bullet or numbered:
+            if not in_list:
+                out.append('<ul class="ps-4 mb-2">'); in_list = True
+            indent = ' style="margin-left:1.2rem;list-style:circle"' if line.startswith(('  ', '\t')) else ''
+            out.append(f'<li{indent}>{(bullet or numbered).group(1)}</li>')
+        else:
+            if in_list:
+                out.append('</ul>'); in_list = False
+            if stripped:
+                out.append(f'<p class="mb-2">{stripped}</p>')
+    if in_list:
+        out.append('</ul>')
+    return markupsafe.Markup(''.join(out) if len(lines) > 1 else rendered)
 
 
 @login_manager.user_loader

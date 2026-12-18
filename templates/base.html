@@ -273,5 +273,29 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     {% block extra_js %}{% endblock %}
+<script>
+// Safety net: no student ever sees raw markdown stars. Convert **bold** to
+// real bold in any text node the templates missed, strip stray *** / **.
+(function(){
+  function clean(node){
+    if(node.nodeType===3){
+      var t=node.nodeValue;
+      if(t.indexOf('*')===-1) return;
+      var frag=document.createDocumentFragment(), re=/\*\*([^*]+)\*\*/g, last=0, m;
+      var cleaned=t.replace(/\*{3,}/g,'');
+      while((m=re.exec(cleaned))){
+        frag.appendChild(document.createTextNode(cleaned.slice(last,m.index).replace(/\*\*/g,'')));
+        var b=document.createElement('strong'); b.textContent=m[1]; frag.appendChild(b);
+        last=m.index+m[0].length;
+      }
+      frag.appendChild(document.createTextNode(cleaned.slice(last).replace(/\*\*/g,'')));
+      node.parentNode.replaceChild(frag,node);
+    } else if(node.nodeType===1 && !/SCRIPT|STYLE|TEXTAREA|INPUT/.test(node.tagName)){
+      Array.prototype.slice.call(node.childNodes).forEach(clean);
+    }
+  }
+  document.addEventListener('DOMContentLoaded',function(){ clean(document.body); });
+})();
+</script>
 </body>
 </html>

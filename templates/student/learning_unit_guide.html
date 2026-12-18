@@ -11,11 +11,11 @@
 <div class="learning-reader">
   <div class="reader-body">
     {% include "student/_reading_controls.html" %}
-    {% if guide.overview %}<section class="mb-4"><h3 class="h4">Unit overview</h3><div class="reader-copy">{{ guide.overview }}</div></section>{% endif %}
-    {% if guide.objectives %}<section class="mb-4"><h3 class="h4">Learning objectives</h3><ul class="ps-4">{% for item in guide.objectives %}<li class="mb-2">{{ item }}</li>{% endfor %}</ul></section>{% endif %}
-    {% for section in guide.sections or [] %}<section class="mb-4"><h3 class="h4">{{ section.heading }}</h3><div class="reader-copy">{{ section.explanation }}</div></section>{% endfor %}
-    {% if guide.key_terms %}<section class="mb-4"><h3 class="h4">Key terms and definitions</h3>{% for item in guide.key_terms %}<p><strong>{{ item.term }}:</strong> {{ item.definition }}</p>{% endfor %}</section>{% endif %}
-    {% if guide.summary %}<section class="mb-4"><h3 class="h4">Unit summary</h3><ul class="ps-4">{% for item in guide.summary %}<li class="mb-2">{{ item }}</li>{% endfor %}</ul></section>{% endif %}
+    {% if guide.overview %}<section class="mb-4"><h3 class="h4">Unit overview</h3><div class="reader-copy">{{ guide.overview|safe_bold }}</div></section>{% endif %}
+    {% if guide.objectives %}<section class="mb-4"><h3 class="h4">Learning objectives</h3><ul class="ps-4">{% for item in guide.objectives %}<li class="mb-2">{{ item|safe_bold }}</li>{% endfor %}</ul></section>{% endif %}
+    {% for section in guide.sections or [] %}<section class="mb-4"><h3 class="h4">{{ section.heading|safe_bold }}</h3><div class="reader-copy">{{ section.explanation|safe_bold }}</div></section>{% endfor %}
+    {% if guide.key_terms %}<section class="mb-4"><h3 class="h4">Key terms and definitions</h3>{% for item in guide.key_terms %}<p><strong>{{ item.term|safe_bold }}:</strong> {{ item.definition|safe_bold }}</p>{% endfor %}</section>{% endif %}
+    {% if guide.summary %}<section class="mb-4"><h3 class="h4">Unit summary</h3><ul class="ps-4">{% for item in guide.summary %}<li class="mb-2">{{ item|safe_bold }}</li>{% endfor %}</ul></section>{% endif %}
   </div>
 </div>
 <style>.reader-copy { white-space: pre-line; line-height: 1.9; margin-bottom: 1rem; }</style>
