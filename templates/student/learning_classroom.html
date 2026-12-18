@@ -57,9 +57,9 @@
           {% include "student/_reading_controls.html" %}
           <div class="reader-body" id="readerBody{{ n }}" data-progress-url="{{ url_for('update_unit_reading_progress', course_id=course.id, unit_number=n) }}" data-test-url="{{ url_for('learning_unit_test', course_id=course.id, unit_number=n) }}">
             {% for block in u.reading_blocks %}
-              {% if block.kind == 'heading' %}<h4>{{ block.text }}</h4>
-              {% elif block.kind == 'list_item' %}<div class="reader-list-item">{{ block.text }}</div>
-              {% else %}<p>{{ block.text }}</p>{% endif %}
+              {% if block.kind == 'heading' %}<h4>{{ block.text|safe_bold }}</h4>
+              {% elif block.kind == 'list_item' %}<div class="reader-list-item">{{ block.text|safe_bold }}</div>
+              {% else %}<p>{{ block.text|safe_bold }}</p>{% endif %}
             {% endfor %}
           </div>
           <div class="mt-3">
