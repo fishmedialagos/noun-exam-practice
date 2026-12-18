@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <title>NOUN Result Checker</title>
 <style>
   *{box-sizing:border-box}
@@ -28,6 +29,7 @@
     <div class="brand">NOUN EXAM • MYLECTURETIME</div>
     <h1>NOUN Result Checker 🎓</h1>
     <p class="sub">Check your semester results instantly.<br>Enter your matriculation number.</p>
+    <p style="display:inline-block;background:#f2c94c;color:#0b3d24;font-weight:800;border-radius:999px;padding:6px 14px;margin:14px 0 0;font-size:14px">🔒 Protected result checker</p>
   </header>
 
   <section class="card">
@@ -35,6 +37,7 @@
     <input id="matric" placeholder="e.g. NOU123456789" autocomplete="off" inputmode="text">
     <p class="hint" id="hint">Please enter a valid matric number, e.g. NOU123456789</p>
     <button class="btn" id="check" type="button">Check Result Now ↗</button>
+    <p class="small" id="fallback" style="display:none">Result tab did not open? <a id="fallbackLink" href="#" target="_blank" rel="noopener noreferrer" style="font-weight:800;color:#0b3d24">Tap here to open your result</a></p>
     <p class="small">Your result opens on NOUN's official result page in a new tab. We do not save your matric number.</p>
   </section>
 
@@ -44,7 +47,7 @@
 const input = document.getElementById('matric');
 const hint = document.getElementById('hint');
 function checkResult() {
-  const matric = input.value.trim().toUpperCase();
+  const matric = input.value.trim().toUpperCase().replace(/[\s-]/g, '');
   if (!/^NOU\d{9}$/.test(matric)) {
     hint.style.display = 'block';
     input.focus();
@@ -53,7 +56,12 @@ function checkResult() {
   hint.style.display = 'none';
   const digits = matric.replace(/^NOU/, '');
   const token = 'vwh' + digits.split('').map(d => d === '0' ? '0' : String.fromCharCode(64 + Number(d))).join('');
-  window.open('https://erp.nou.edu.ng/hdsess.php?url=' + token, '_blank', 'noopener,noreferrer');
+  const url = 'https://erp.nou.edu.ng/hdsess.php?url=' + token;
+  const link = document.getElementById('fallbackLink');
+  link.href = url;
+  document.getElementById('fallback').style.display = 'block';
+  const win = window.open(url, '_blank', 'noopener,noreferrer');
+  if (!win) { window.location.href = url; }
 }
 document.getElementById('check').addEventListener('click', checkResult);
 input.addEventListener('keydown', function (e) {
