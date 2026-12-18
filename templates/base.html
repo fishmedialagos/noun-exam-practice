@@ -274,27 +274,55 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     {% block extra_js %}{% endblock %}
 <script>
-// Safety net: no student ever sees raw markdown stars. Convert **bold** to
-// real bold in any text node the templates missed, strip stray *** / **.
+// Safety net: no student ever sees raw markdown stars. Convert ***bold***,
+// **bold** and *italic* to real formatting in any text node the templates
+// missed, strip stray stars, and keep watching for content loaded later
+// (AI lecturer lessons, tutor answers, quiz explanations).
 (function(){
+  var cleaning=false;
+  function cleanText(t){
+    return t.replace(/^#{1,6}\s+/,'');
+  }
   function clean(node){
+    if(!node) return;
     if(node.nodeType===3){
       var t=node.nodeValue;
-      if(t.indexOf('*')===-1) return;
-      var frag=document.createDocumentFragment(), re=/\*\*([^*]+)\*\*/g, last=0, m;
-      var cleaned=t.replace(/\*{3,}/g,'');
+      if(t.indexOf('*')===-1 && !/^\s*#{1,6}\s/.test(t)) return;
+      var frag=document.createDocumentFragment();
+      var re=/\*\*\*([^\s*](?:[^*]*[^\s*])?)\*\*\*|\*\*([^\s*](?:[^*]*[^\s*])?)\*\*|\*([^\s*](?:[^*]*[^\s*])?)\*/g, last=0, m;
+      var cleaned=cleanText(t);
+      function plain(s){ return s.replace(/\*{2,}/g,''); }
       while((m=re.exec(cleaned))){
-        frag.appendChild(document.createTextNode(cleaned.slice(last,m.index).replace(/\*\*/g,'')));
-        var b=document.createElement('strong'); b.textContent=m[1]; frag.appendChild(b);
+        frag.appendChild(document.createTextNode(plain(cleaned.slice(last,m.index))));
+        var el=document.createElement(m[3]!==undefined ? 'em' : 'strong');
+        el.textContent=(m[1]!==undefined?m[1]:(m[2]!==undefined?m[2]:m[3]));
+        frag.appendChild(el);
         last=m.index+m[0].length;
       }
-      frag.appendChild(document.createTextNode(cleaned.slice(last).replace(/\*\*/g,'')));
-      node.parentNode.replaceChild(frag,node);
-    } else if(node.nodeType===1 && !/SCRIPT|STYLE|TEXTAREA|INPUT/.test(node.tagName)){
+      frag.appendChild(document.createTextNode(plain(cleaned.slice(last))));
+      if(node.parentNode) node.parentNode.replaceChild(frag,node);
+    } else if(node.nodeType===1 && !/SCRIPT|STYLE|TEXTAREA|INPUT|OPTION/.test(node.tagName)){
       Array.prototype.slice.call(node.childNodes).forEach(clean);
     }
   }
-  document.addEventListener('DOMContentLoaded',function(){ clean(document.body); });
+  function run(root){
+    if(cleaning) return;
+    cleaning=true;
+    try{ clean(root||document.body); }finally{ cleaning=false; }
+  }
+  document.addEventListener('DOMContentLoaded',function(){
+    run(document.body);
+    if(window.MutationObserver){
+      var observer=new MutationObserver(function(mutations){
+        if(cleaning) return;
+        mutations.forEach(function(mut){
+          if(mut.type==='characterData') run(mut.target);
+          Array.prototype.slice.call(mut.addedNodes||[]).forEach(function(n){ run(n); });
+        });
+      });
+      observer.observe(document.body,{childList:true,subtree:true,characterData:true});
+    }
+  });
 })();
 </script>
 </body>

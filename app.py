@@ -146,13 +146,25 @@ def safe_bold_filter(text):
         return ''
     import markupsafe
     escaped = str(markupsafe.escape(str(text)))
-    rendered = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', escaped)
-    rendered = rendered.replace('**', '')
+    # Order matters: ***bold italic*** first, then **bold**, then *italic*,
+    # so no single stray star is left behind (e.g. ***Branches***).
+    rendered = re.sub(r'\*\*\*([^\s*](?:[^*]*[^\s*])?)\*\*\*', r'<strong><em>\1</em></strong>', escaped)
+    rendered = re.sub(r'\*\*([^\s*](?:[^*]*[^\s*])?)\*\*', r'<strong>\1</strong>', rendered)
+    rendered = re.sub(r'__([^_]+?)__', r'<strong>\1</strong>', rendered)
+    rendered = re.sub(r'\*([^\s*](?:[^*]*[^\s*])?)\*', r'<em>\1</em>', rendered)
+    rendered = re.sub(r'\*{2,}', '', rendered)
     # Markdown-lite lists: "- item" bullets and "1. item" lines become real list items.
     lines = rendered.split('\n')
     out, in_list = [], False
     for line in lines:
-        stripped = line.strip()
+        stripped = re.sub(r'^#{1,6}\s+', '', line.strip()).rstrip('#').strip() \
+            if line.strip().startswith('#') else line.strip()
+        heading = re.match(r'^#{1,6}\s+(.*)$', stripped)
+        if heading:
+            if in_list:
+                out.append('</ul>'); in_list = False
+            out.append(f'<p class="mb-2"><strong style="font-size:1.08rem">{heading.group(1)}</strong></p>')
+            continue
         bullet = re.match(r'^[-*]\s+(.*)$', stripped)
         numbered = re.match(r'^\d+[.)]\s+(.*)$', stripped)
         if bullet or numbered:
@@ -167,7 +179,10 @@ def safe_bold_filter(text):
                 out.append(f'<p class="mb-2">{stripped}</p>')
     if in_list:
         out.append('</ul>')
-    return markupsafe.Markup(''.join(out) if len(lines) > 1 else rendered)
+    if len(lines) == 1:
+        single = re.sub(r'^#{1,6}\s+', '', rendered.strip())
+        return markupsafe.Markup(f'<strong>{single}</strong>' if rendered.strip().startswith('#') else rendered)
+    return markupsafe.Markup(''.join(out))
 
 
 @login_manager.user_loader
@@ -2659,7 +2674,7 @@ def _generate_unit_tutor_reply(course, unit, conversation):
     """Answer a student's question using only the selected unit as the source."""
     api_key = os.environ.get('GROQ_API_KEY') or os.environ.get('OPENAI_API_KEY')
     if not api_key:
-        return None, 'The AI Study Tutor is not configured yet. Please try again later.'
+        return None, 'The 🐟 Mr Fish Tutor is not configured yet. Please try again later.'
 
     use_groq = bool(os.environ.get('GROQ_API_KEY'))
     try:
@@ -2668,7 +2683,7 @@ def _generate_unit_tutor_reply(course, unit, conversation):
         if len(source_text) > 18000:
             source_text = source_text[:18000] + '\n\n[Note: Only the beginning of this unit extraction was supplied to the tutor due to context limits.]'
         system_prompt = (
-            'You are the NOUN AI Study Tutor, helping a student understand one unit of an official course material. '
+            'You are Mr Fish, the friendly tutor, helping a student understand one unit of an official course material. '
             'Use the supplied unit material as your primary and controlling source. Explain concepts clearly, patiently, '
             'and at an undergraduate level. When useful, give a simple example, break a process into steps, or define '
             'a difficult term. Do not invent quotations, page numbers, policies, facts, or references. If the unit text '

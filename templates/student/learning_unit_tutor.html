@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% block title %}AI Study Tutor · {{ course.course_code }} Unit {{ unit_number }}{% endblock %}
-{% block content %}
+{% block title %}🐟 Mr Fish Tutor · {{ course.course_code }} Unit {{ unit_number }}{% endblock %}
+{% block content %}<style>.tutor-assistant{background:#0b3d24!important;color:#fff!important;border-radius:14px;padding:14px}.tutor-assistant a{color:#ffd54d}</style>
 <div class="mb-4">
   <a href="{{ url_for('learning_classroom', course_id=course.id) }}" class="btn btn-sm btn-outline-secondary mb-3">← Back to classroom</a>
   <div class="small text-success fw-semibold">{{ course.course_code }} · UNIT {{ unit_number }}</div>
-  <h2 class="mb-1">AI Study Tutor</h2>
+  <h2 class="mb-1">🐟 Mr Fish Tutor</h2>
   <p class="text-muted mb-0">{{ unit.title or unit.label or ('Unit ' ~ unit_number) }}</p>
 </div>
 <div class="alert alert-info" role="note">
   Ask about definitions, difficult paragraphs, examples or concepts in this unit. The tutor uses the extracted unit material as its main source. Check the original course PDF for important details, tables and diagrams.
 </div>
 {% if not tutor_enabled %}
-<div class="alert alert-warning">The AI Study Tutor is not currently configured. The platform administrator needs to configure <code>GROQ_API_KEY</code> or <code>OPENAI_API_KEY</code> on the hosting service.</div>
+<div class="alert alert-warning">The 🐟 Mr Fish Tutor is not currently configured. The platform administrator needs to configure <code>GROQ_API_KEY</code> or <code>OPENAI_API_KEY</code> on the hosting service.</div>
 {% endif %}
 <div class="card shadow-sm">
   <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -28,7 +28,7 @@
       {% for message in messages %}
       <div class="d-flex mb-3 {% if message.role == 'user' %}justify-content-end{% else %}justify-content-start{% endif %}">
         <div class="tutor-bubble {% if message.role == 'user' %}tutor-user{% else %}tutor-assistant{% endif %}">
-          <div class="small fw-semibold mb-1">{% if message.role == 'user' %}You{% else %}NOUN AI Study Tutor{% endif %}</div>
+          <div class="small fw-semibold mb-1">{% if message.role == 'user' %}You{% else %}🐟 Mr Fish Tutor{% endif %}</div>
           <div class="tutor-message">{{ message.content|safe_bold }}</div>
           <div class="small opacity-75 mt-2">{{ message.created_at.strftime('%d %b %Y, %I:%M %p') }}</div>
         </div>
