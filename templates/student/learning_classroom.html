@@ -22,7 +22,12 @@
 <div class="d-flex align-items-center gap-2 mb-3"><h4 class="mb-0">Course contents</h4><span class="text-muted small">Open a unit to read its material</span></div>
 <div class="row g-3">
 {% for u in units %}{% set n=loop.index %}
-{% if loop.first or units[loop.index0-1].module_label != u.module_label %}
+{% set no_modules = (units|map(attribute='module_title')|unique|list == ['General Course Content']) %}
+{% if no_modules %}
+  {% if (loop.index0 % 5) == 0 %}
+<div class="col-12 mt-2"><div class="rounded px-3 py-2 fw-bold text-white" style="background:#0b3d24;">Units {{ loop.index }}–{{ [loop.index + 4, unit_count]|min }} <span class="fw-normal small" style="opacity:.85;">of {{ unit_count }} study units</span></div></div>
+  {% endif %}
+{% elif loop.first or units[loop.index0-1].module_label != u.module_label %}
 <div class="col-12 mt-2"><div class="rounded px-3 py-2 fw-bold text-white" style="background:#0b3d24;">{{ u.module_label or 'Module' }}{% if u.module_title and u.module_title != u.module_label %} — {{ u.module_title }}{% endif %}</div></div>
 {% endif %}
 <div class="col-12">
@@ -41,7 +46,7 @@
         {% if u.approved_guide %}<a class="btn btn-outline-primary btn-sm" href="{{ url_for('learning_unit_guide', course_id=course.id, unit_number=n) }}">Open detailed study guide</a>{% endif %}
         <a class="btn btn-outline-info btn-sm" href="{{ url_for('learning_unit_tutor', course_id=course.id, unit_number=n) }}">Ask AI Study Tutor</a>
         <a class="btn btn-outline-success btn-sm" href="{{ url_for('learning_unit_flashcards', course_id=course.id, unit_number=n) }}">Study Flashcards</a>
-        {% if u.reading_completed %}<a class="btn btn-success btn-sm" id="knowledgeCheck{{ n }}" href="{{ url_for('learning_unit_test', course_id=course.id, unit_number=n) }}">{% if u.passed %}Practise this unit again{% else %}Start Unit Knowledge Check{% endif %}</a>{% else %}<span class="btn btn-secondary btn-sm disabled" id="knowledgeCheck{{ n }}" aria-disabled="true">Knowledge Check locked · Read at least 90%</span>{% endif %}
+        {% if u.reading_completed %}<a class="btn btn-success btn-sm" id="knowledgeCheck{{ n }}" href="{{ url_for('learning_unit_test', course_id=course.id, unit_number=n) }}">{% if u.passed %}Practise this unit again{% else %}Start Unit Tutor-Marked Assignment{% endif %}</a>{% else %}<span class="btn btn-secondary btn-sm disabled" id="knowledgeCheck{{ n }}" aria-disabled="true">Tutor-Marked Assignment locked · Read at least 90%</span>{% endif %}
       </div>
       <div class="collapse mt-3" id="reader{{ n }}">
         <div class="learning-reader">
@@ -60,13 +65,13 @@
           <div class="mt-3">
             <div class="d-flex justify-content-between small"><span>Reading progress</span><strong id="readingPercent{{ n }}">{{ u.reading_percent }}%</strong></div>
             <div class="progress mt-1"><div id="readingBar{{ n }}" class="progress-bar bg-success" style="width:{{ u.reading_percent }}%"></div></div>
-            <small class="text-muted" id="readingHint{{ n }}">Read through at least 90% of this unit to unlock its Knowledge Check.</small>
+            <small class="text-muted" id="readingHint{{ n }}">Read through at least 90% of this unit to unlock its Tutor-Marked Assignment.</small>
           </div>
           <div class="reader-note border-top pt-3 mt-4">Text extracted from the course PDF and formatted for easier reading. The wording is retained; complex tables, diagrams and scanned pages may require checking against the original PDF.</div>
         </div>
       </div>
       {% elif not u.has_content %}<div class="alert alert-warning mt-3 mb-0">The detected unit has insufficient readable text. Its assessment is unavailable until the source material is checked.</div>
-      {% else %}<p class="text-muted mt-3 mb-0">Pass the previous unit's Knowledge Check to unlock this unit.</p>{% endif %}
+      {% else %}<p class="text-muted mt-3 mb-0">Pass the previous unit's Tutor-Marked Assignment to unlock this unit.</p>{% endif %}
       {% if u.latest_attempt %}<div class="small text-muted mt-3">Latest assessment: {{ u.latest_attempt.percentage|int }}% · {% if u.latest_attempt.passed %}Passed{% else %}Not yet passed{% endif %}</div>{% endif %}
     </div>
   </article>
@@ -101,7 +106,7 @@ document.addEventListener('DOMContentLoaded', function () {
       link.className = 'btn btn-success btn-sm';
       link.id = gateEl.id;
       link.href = reader.dataset.testUrl;
-      link.textContent = 'Start Unit Knowledge Check';
+      link.textContent = 'Start Unit Tutor-Marked Assignment';
       gateEl.replaceWith(link);
     }
     function sendProgress(percent) {
@@ -123,10 +128,10 @@ document.addEventListener('DOMContentLoaded', function () {
         if (percentEl) percentEl.textContent = data.percent + '%';
         if (barEl) barEl.style.width = data.percent + '%';
         if (data.completed) {
-          if (hintEl) hintEl.textContent = 'Reading requirement completed. Your Unit Knowledge Check is now unlocked.';
+          if (hintEl) hintEl.textContent = 'Reading requirement completed. Your Unit Tutor-Marked Assignment is now unlocked.';
           unlockButton();
         } else if (hintEl) {
-          hintEl.textContent = 'Keep reading. The Unit Knowledge Check unlocks at 90%.';
+          hintEl.textContent = 'Keep reading. The Unit Tutor-Marked Assignment unlocks at 90%.';
         }
       }).catch(function (error) {
         console.warn('Reading progress:', error);

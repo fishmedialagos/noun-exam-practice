@@ -405,6 +405,11 @@ def send_due_email_learning_reminders(now=None):
         if user.email_reminder_last_sent == today_key:
             result['skipped_already_sent'] += 1
             continue
+        if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', user.email or ''):
+            user.email_reminders_enabled = False
+            db.session.commit()
+            result['skipped_already_sent'] += 1
+            continue
         if _send_email_learning_reminder(user):
             user.email_reminder_last_sent = today_key
             db.session.commit()
@@ -452,6 +457,9 @@ def register():
 
         if not all([matric_no, email, password, full_name]):
             flash('Please fill in all required fields (including Matric Number).', 'danger')
+            return redirect(url_for('register'))
+        if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email):
+            flash('Please enter a valid email address.', 'danger')
             return redirect(url_for('register'))
 
         if User.query.filter_by(username=matric_no).first() or User.query.filter_by(matric_no=matric_no).first():
@@ -2521,7 +2529,7 @@ def _unit_access_state(course, unit_number, unit_count):
         return False
     if unit_number == 1:
         return True
-    # A student advances only after passing the previous unit's Knowledge Check.
+    # A student advances only after passing the previous unit's Tutor-Marked Assignment.
     previous_pass = UnitAssessmentAttempt.query.filter_by(
         user_id=current_user.id, study_course_id=course.id,
         unit_number=unit_number - 1, passed=True
@@ -2608,7 +2616,7 @@ def learning_unit_guide(course_id, unit_number):
         flash(err or 'Invalid unit.', 'warning')
         return redirect(url_for('learning_classroom', course_id=course.id))
     if not _unit_access_state(course, unit_number, len(units)):
-        flash("Pass the previous unit's Unit Knowledge Check before opening this unit.", 'warning')
+        flash("Pass the previous unit's Unit Tutor-Marked Assignment before opening this unit.", 'warning')
         return redirect(url_for('learning_classroom', course_id=course.id))
     draft = LearningContentDraft.query.filter_by(course_code=course.course_code, unit_number=unit_number,
                                                    content_type='study_guide', status='approved').order_by(
@@ -2841,7 +2849,7 @@ def student_revision_centre():
             if not unlocked:
                 state = 'locked'
                 state_label = 'Locked'
-                recommendation = "Pass the previous unit's Knowledge Check first."
+                recommendation = "Pass the previous unit's Tutor-Marked Assignment first."
                 action_label = 'Unit locked'
                 action_url = None
             elif passed and due_cards:
@@ -2858,23 +2866,23 @@ def student_revision_centre():
                 action_url = url_for('learning_unit_flashcards', course_id=course.id, unit_number=unit_number)
             elif passed:
                 state = 'passed'
-                state_label = 'Knowledge Check passed'
+                state_label = 'Tutor-Marked Assignment passed'
                 recommendation = 'You have passed this unit. Create flashcards to strengthen long-term recall.'
                 action_label = 'Create flashcards'
                 action_url = url_for('learning_unit_flashcards', course_id=course.id, unit_number=unit_number)
             elif not reading_complete:
                 state = 'reading'
                 state_label = 'Reading in progress' if reading_percent else 'Not started'
-                recommendation = ('Continue reading until you reach 90% to unlock the Knowledge Check.'
-                                  if reading_percent else 'Start the unit reading. The Knowledge Check unlocks at 90%.')
+                recommendation = ('Continue reading until you reach 90% to unlock the Tutor-Marked Assignment.'
+                                  if reading_percent else 'Start the unit reading. The Tutor-Marked Assignment unlocks at 90%.')
                 action_label = 'Continue reading' if reading_percent else 'Start reading'
                 action_url = classroom_url
             else:
                 state = 'knowledge_check'
-                state_label = 'Knowledge Check ready'
-                recommendation = ('Review the unit, then try the Knowledge Check again.' if latest_attempt
-                                  else 'Your reading requirement is complete. Take the Knowledge Check when ready.')
-                action_label = 'Open Knowledge Check'
+                state_label = 'Tutor-Marked Assignment ready'
+                recommendation = ('Review the unit, then try the Tutor-Marked Assignment again.' if latest_attempt
+                                  else 'Your reading requirement is complete. Take the Tutor-Marked Assignment when ready.')
+                action_label = 'Open Tutor-Marked Assignment'
                 action_url = url_for('learning_unit_test', course_id=course.id, unit_number=unit_number)
 
             if action_url:
@@ -3083,7 +3091,7 @@ def learning_unit_flashcards(course_id, unit_number):
         flash(err or 'Invalid unit.', 'warning')
         return redirect(url_for('learning_classroom', course_id=course.id))
     if not _unit_access_state(course, unit_number, len(units)):
-        flash("Pass the previous unit's Unit Knowledge Check before opening this unit.", 'warning')
+        flash("Pass the previous unit's Unit Tutor-Marked Assignment before opening this unit.", 'warning')
         return redirect(url_for('learning_classroom', course_id=course.id))
 
     unit = units[unit_number - 1]
@@ -3161,11 +3169,11 @@ def learning_unit_test(course_id, unit_number):
         flash(err or 'Invalid unit.', 'warning')
         return redirect(url_for('learning_classroom', course_id=course.id))
     if not _unit_access_state(course, unit_number, len(units)):
-        flash("Pass the previous unit's Unit Knowledge Check before opening this unit.", 'warning')
+        flash("Pass the previous unit's Unit Tutor-Marked Assignment before opening this unit.", 'warning')
         return redirect(url_for('learning_classroom', course_id=course.id))
     reading = UnitReadingProgress.query.filter_by(user_id=current_user.id, study_course_id=course.id, unit_number=unit_number, completed=True).first()
     if not reading:
-        flash('Read at least 90% of this unit to unlock its Unit Knowledge Check.', 'info')
+        flash('Read at least 90% of this unit to unlock its Unit Tutor-Marked Assignment.', 'info')
         return redirect(url_for('learning_classroom', course_id=course.id))
     unit = units[unit_number - 1]
     body = (unit.get('body') or '').strip()
@@ -3182,8 +3190,8 @@ def learning_unit_test(course_id, unit_number):
                       'units': [{'label': unit.get('label') or f'Unit {unit_number}',
                                  'title': unit.get('title') or f'Unit {unit_number}', 'body': body}]}
             if not (os.environ.get('OPENAI_API_KEY') or os.environ.get('GROQ_API_KEY')):
-                app.logger.error('Unit Knowledge Check generation is unavailable: no AI provider key is configured.')
-                flash('Unit Knowledge Check generation is temporarily unavailable. Please contact the support team.', 'warning')
+                app.logger.error('Unit Tutor-Marked Assignment generation is unavailable: no AI provider key is configured.')
+                flash('Unit Tutor-Marked Assignment generation is temporarily unavailable. Please contact the support team.', 'warning')
                 return redirect(url_for('learning_classroom', course_id=course.id))
 
             # The full mock-exam generator defaults to a balanced MCQ/fill mix.
@@ -3212,12 +3220,12 @@ def learning_unit_test(course_id, unit_number):
                     break
 
             app.logger.info(
-                'Unit Knowledge Check for %s unit %s: accepted %s of 10 MCQs.',
+                'Unit Tutor-Marked Assignment for %s unit %s: accepted %s of 10 MCQs.',
                 course.course_code, unit_number, len(questions)
             )
             if len(questions) < 8:
                 app.logger.warning(
-                    'Unit Knowledge Check for %s unit %s did not meet the 8-question minimum; accepted %s.',
+                    'Unit Tutor-Marked Assignment for %s unit %s did not meet the 8-question minimum; accepted %s.',
                     course.course_code, unit_number, len(questions)
                 )
                 flash(
@@ -3250,14 +3258,14 @@ def learning_unit_test_take(course_id, unit_number, attempt_id):
         flash(unit_error or 'Invalid unit.', 'warning')
         return redirect(url_for('learning_classroom', course_id=course.id))
     if not _unit_access_state(course, unit_number, len(units)):
-        flash("Pass the previous unit's Unit Knowledge Check before opening this unit.", 'warning')
+        flash("Pass the previous unit's Unit Tutor-Marked Assignment before opening this unit.", 'warning')
         return redirect(url_for('learning_classroom', course_id=course.id))
     reading = UnitReadingProgress.query.filter_by(
         user_id=current_user.id, study_course_id=course.id,
         unit_number=unit_number, completed=True
     ).first()
     if not reading:
-        flash('Read at least 90% of this unit to unlock its Unit Knowledge Check.', 'info')
+        flash('Read at least 90% of this unit to unlock its Unit Tutor-Marked Assignment.', 'info')
         return redirect(url_for('learning_classroom', course_id=course.id))
     attempt = UnitAssessmentAttempt.query.filter_by(id=attempt_id, user_id=current_user.id, study_course_id=course.id, unit_number=unit_number).first_or_404()
     questions = json.loads(attempt.questions_json)
@@ -4265,7 +4273,7 @@ def _admin_unit_source(course_code, unit_number):
         return code, None, f'Only {len(units)} sections were detected for {code}; unit {unit_number} was not found. Check the PDF outline first.'
     reading = UnitReadingProgress.query.filter_by(user_id=current_user.id, study_course_id=course.id, unit_number=unit_number, completed=True).first()
     if not reading:
-        flash('Read at least 90% of this unit to unlock its Unit Knowledge Check.', 'info')
+        flash('Read at least 90% of this unit to unlock its Unit Tutor-Marked Assignment.', 'info')
         return redirect(url_for('learning_classroom', course_id=course.id))
     unit = units[unit_number - 1]
     body = (unit.get('body') or '').strip()
