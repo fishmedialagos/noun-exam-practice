@@ -56,13 +56,15 @@ const qualDocs=Object.entries(docs).filter(([k])=>/BSc|HND|OND|Professional|Lice
 let qualIssue='';
 if(['PGD','MSc','Direct Entry 200','Conversion 300','Nursing'].includes(entry)&&!qualDocs.length)qualIssue='Upload your '+(entry==='PGD'?'BSc/HND':entry==='MSc'?'BSc':entry==='Direct Entry 200'?'OND':entry==='Conversion 300'?'HND':'Professional Certificate/Licence')+' certificate to verify eligibility.';
 else if(entry==='MSc'&&qualDocs.length&&/third class|pass degree/i.test(qualDocs.map(d=>d.qualification||'').join(' ')))qualIssue='MSc requires at least Second Class Lower — certificate shows: '+qualDocs.map(d=>d.qualification).join(', ');
-else if(entry==='PGD'&&qualDocs.length&&/hnd[^a-z]*pass|pass[^a-z]*hnd/i.test(qualDocs.map(d=>d.qualification||'').join(' ')))qualIssue='PGD requires HND minimum Lower Credit or first degree minimum Third Class.';
+else if(entry==='PGD'&&qualDocs.length&&/hnd[^a-z]*pass|pass[^a-z]*hnd|pass degree|degree[^a-z]*pass/i.test(qualDocs.map(d=>d.qualification||'').join(' ')))qualIssue='PGD requires HND minimum Lower Credit or first degree minimum Third Class.';
+else if(entry==='Direct Entry 200'&&qualDocs.length&&/\bpass\b/i.test(qualDocs.map(d=>d.qualification||'').join(' ')))qualIssue='Direct Entry 200 requires OND/ND minimum Lower Credit in most programmes (Upper Credit in some) — certificate shows Pass.';
+else if(entry==='Conversion 300'&&qualDocs.length&&/\bpass\b/i.test(qualDocs.map(d=>d.qualification||'').join(' ')))qualIssue='Conversion 300 requires HND minimum Lower Credit in most programmes (Upper Credit in some) — certificate shows Pass.';
 const notUploaded=ENTRIES[entry].filter(d=>!docs[d]||!docs[d].length);
 const issues=docIssues();const clean=r.ok&&!qualIssue&&!issues.length&&!notUploaded.length;$('result').innerHTML=(r.unknown?`<h1 class="warn">⚠️ CONFIRM WITH COUNSELLOR</h1><p>${p.programme}</p><p>NOUN does not list subject requirements for this programme on its checker.</p>`
 :`<h1 class="${clean?'ok':r.ok?'warn':'bad'}">${clean?'✅ ELIGIBLE':r.ok?'⚠️ SUBJECTS QUALIFY — DOCUMENT CHECK PENDING':'❌ NOT ELIGIBLE'}</h1><p>${p.programme}</p>`+(qualIssue?`<p class="warn">${qualIssue}</p>`:'')+(r.ok&&issues.length?`<p class="warn">${issues.join('<br>')}</p>`:'')+
 (r.missing.length?`<p>Missing credit in: <b>${r.missing.join(', ')}</b></p>`:'')+
-(!r.enough?`<p>Credits found: ${credits.length}, minimum required: ${p.min_subjects||5}</p>`:'')+
-`<p>${credits.map(([k,g])=>k+' '+g).join(' · ')}</p>`+
+(!r.enough?`<p>Credits found: ${(r.credits||[]).length}, minimum required: ${p.min_subjects||5}</p>`:'')+
+`<p>${(r.credits||[]).map(([k,g])=>k+' '+g).join(' · ')}</p>`+
 (!r.ok?(()=>{const sug=DATA.filter(x=>x!==p&&progForEntry(x)&&evalProg(x,subs).ok).slice(0,20);
 return sug.length?`<p><b>Programmes you qualify for:</b><br>${sug.map(x=>x.programme).join('<br>')}</p>`:''})():''))+
 (notUploaded.length?`<p class="warn">Documents not uploaded yet: ${notUploaded.join(', ')}</p>`:'')+
