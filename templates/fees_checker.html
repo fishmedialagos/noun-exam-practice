@@ -105,12 +105,12 @@ $('calc').onclick=()=>{
  if(c.code==='MAC312') return 6500;
  if(/^NSC/.test(c.code)&&/practicum/i.test(c.title)) return 15000;
  const t=c.title.toLowerCase();
- if(isProject(c)) return lvlNum>=800?50000:lvlNum===700?40000:25000;
+ if(isProject(c)) return lvlNum>=800?75000:lvlNum===700?40000:25000;
  if(/practicum/.test(t)) return isPG?(/^(NSC|PHS)/.test(c.code)?20000:15000):(/^(NSC|PHS)/.test(c.code)?15000:12000);
  if(SIWES_CODES.includes(c.code)||/siwes|industrial training|media attachment|internship|teaching practi[cs]e|micro\s*teaching/.test(t)) return 12000;
- if(/seminar/.test(t)) return isPG?10000:5000;
+ if(/seminar/.test(t)) return isPG?16000:7500;
  if(c.code==='MTH101'||LAB.includes(c.code)||(/practical/.test(t)&&/^(BIO|CHM|PHY|CIT|CYB|EHS|PHS)/.test(c.code))) return 5000; // science practical levy only, not Practical French/Stylistic
- if(isPG) return 2000+1000*Math.max(c.units,1);
+ if(isPG) return 3000+1000*Math.max(c.units,1);
  return 500+1000*Math.max(c.units,1);};
  const efOf=c=>isNonExam(c)?0:(isPG?3000:1500);
  const courseFee=ticks.reduce((a,c)=>a+cfOf(c),0);
