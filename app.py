@@ -120,7 +120,7 @@ def _require_dashboard_setup():
     if request.endpoint in (None, 'static', 'student_dashboard', 'logout',
                             'add_many_study_courses', 'open_study_course', 'confirm_current_semester',
                             'api_materials_search', 'index', 'login', 'register',
-                            'reset_password', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'ads_txt', 'fees_checker'):
+                            'reset_password', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read'):
         return None
     if current_user.is_authenticated and not current_user.is_teacher() and (
             not getattr(current_user, 'onboarding_done', True)
@@ -975,6 +975,43 @@ def ads_txt():
 def fees_checker():
     return render_template('fees_checker.html')
 
+
+
+@app.route('/eligibility')
+def eligibility_checker():
+    return render_template('eligibility.html')
+
+
+@app.route('/eligibility/read', methods=['POST'])
+def eligibility_read():
+    import base64
+    f = request.files.get('file')
+    kind = request.form.get('kind', 'document')
+    if not f:
+        return jsonify({'error': 'no file'}), 400
+    data = f.read()
+    if len(data) > 8 * 1024 * 1024:
+        return jsonify({'error': 'file too large'}), 400
+    key = os.environ.get('OPENAI_API_KEY')
+    if not key:
+        return jsonify({'name': '', 'dob': '', 'subjects': []})
+    mime = f.mimetype or 'image/jpeg'
+    prompt = ("Read this Nigerian %s document image. Return ONLY JSON: "
+              "{\"name\": full name as written or '', \"dob\": date of birth YYYY-MM-DD or '', "
+              "\"subjects\": [{\"name\": subject, \"grade\": grade like C6}]}. "
+              "Subjects only for O'level results, else empty list. Do not guess unreadable text." % kind)
+    try:
+        r = requests.post('https://api.openai.com/v1/chat/completions',
+            headers={'Authorization': 'Bearer ' + key},
+            json={'model': os.environ.get('OPENAI_MODEL', 'gpt-4o-mini'),
+                  'messages': [{'role': 'user', 'content': [
+                      {'type': 'text', 'text': prompt},
+                      {'type': 'image_url', 'image_url': {'url': 'data:%s;base64,%s' % (mime, base64.b64encode(data).decode())}}]}],
+                  'response_format': {'type': 'json_object'}},
+            timeout=60)
+        return jsonify(json.loads(r.json()['choices'][0]['message']['content']))
+    except Exception:
+        return jsonify({'name': '', 'dob': '', 'subjects': []})
 
 @app.route('/about')
 def about_page():

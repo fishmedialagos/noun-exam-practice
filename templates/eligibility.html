@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% block title %}Am I Qualified?{% endblock %}{% block content %}
+<style>.el-wrap{max-width:1100px;margin:auto;padding:16px}.el-hero{background:#fff;color:#111;border-radius:18px;padding:24px}.el-hero h1{font-size:28px}.el-hero p{color:#6b7280}.el-card{background:#fff;border-radius:16px;padding:20px;margin-top:16px;box-shadow:0 2px 10px rgba(0,0,0,.06)}.el-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}@media(max-width:800px){.el-grid{grid-template-columns:1fr}}.chip{border:1px solid #0b3d24;background:#fff;padding:10px 16px;border-radius:20px;cursor:pointer;font-weight:700}.chip.on{background:#0b3d24;color:#fff}.up{display:grid;grid-template-columns:1fr 1fr;gap:12px}.up label{border:1.5px solid #d1d5db;background:#fafafa;border-radius:12px;padding:22px;text-align:center;cursor:pointer}.up input{display:none}.up small{display:block;color:#666;margin-top:6px}.ok{color:#0b7a37}.bad{color:#b00020}.warn{color:#9a6b00}</style>
+<div class="el-wrap"><div class="el-hero"><b>🐟 MyLectureTime</b><h1>Am I Qualified?</h1><p>Upload documents, choose programme, verify instantly.</p></div>
+<div class="el-card"><b>Entry type</b><div id="entries" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"></div></div>
+<div class="el-grid"><div class="el-card"><b>1. Upload documents</b><div class="up" id="uploads" style="margin-top:12px"></div>
+<div id="doccheck" style="margin-top:12px"></div>
+<b style="display:block;margin-top:16px">2. Programme you want</b>
+<input id="prog" list="progs" placeholder="Search programme e.g. BSc Computer Science" style="width:100%;padding:14px;border:1px solid #ccc;border-radius:10px;margin:10px 0;box-sizing:border-box"><datalist id="progs"></datalist>
+<button id="verify" style="width:100%;background:#0a8a4b;color:#fff;border:0;border-radius:12px;padding:14px;font-weight:800;cursor:pointer">VERIFY</button>
+<p id="status"></p></div>
+<div><div class="el-card" id="result" style="text-align:center"><h2>Your result will show here</h2><p>Eligible or not, with reasons.</p>
+<a href="https://wa.me/2348109213232?text=Hello%2C%20I%20need%20guidance%20on%20my%20NOUN%20eligibility" target="_blank" rel="noopener" style="display:inline-block;background:#25D366;color:#fff;border-radius:12px;padding:14px 28px;font-weight:800;text-decoration:none">💬 Contact Course Counsellor</a></div></div></div></div>
+<script>
+const ENTRIES={'100 Level':['O\'Level Result','NIN Slip','Birth Certificate'],'Direct Entry 200':['O\'Level Result','OND Result','NIN Slip','Birth Certificate'],'Conversion 300':['O\'Level Result','HND Certificate','NIN Slip','Birth Certificate'],'PGD':['O\'Level Result','BSc Certificate','NYSC Certificate','NIN Slip','Birth Certificate'],'MSc':['O\'Level Result','BSc Certificate','NYSC Certificate','NIN Slip','Birth Certificate'],'Nursing':['O\'Level Result','Professional Certificate','Licence','Birth Certificate','NIN Slip']};
+let entry='100 Level',docs={},DATA=[];
+const $=id=>document.getElementById(id);
+function renderEntries(){$('entries').innerHTML=Object.keys(ENTRIES).map(e=>`<button class="chip ${e===entry?'on':''}" onclick="entry='${e}';docs={};renderEntries();renderUp()">${e}</button>`).join('')}
+function renderUp(){$('uploads').innerHTML=ENTRIES[entry].map((d,i)=>`<label>${d}<small id="s${i}">Tap to upload</small><input type="file" accept="image/*,.pdf" multiple onchange="readDoc('${d}',this,${i})"></label>`).join('')}
+async function readDoc(kind,input,i){$('s'+i).textContent='Reading…';for(const f of input.files){const fd=new FormData();fd.append('file',f);fd.append('kind',kind);
+try{const r=await fetch('/eligibility/read',{method:'POST',body:fd});const j=await r.json();(docs[kind]=docs[kind]||[]).push(j)}catch(e){}}
+$('s'+i).textContent='✅ Uploaded';checkDocs()}
+const norm=s=>(s||'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
+function checkDocs(){const all=Object.entries(docs).flatMap(([k,v])=>v.map(d=>({k,...d})));
+const nin=all.find(d=>d.k.includes('NIN'));let h='<b>Document check</b>';
+all.forEach(d=>{if(nin&&d!==nin&&d.name&&nin.name)h+=`<p class="${norm(d.name)===norm(nin.name)?'ok':'bad'}">${norm(d.name)===norm(nin.name)?'✅':'❌'} Name on ${d.k} ${norm(d.name)===norm(nin.name)?'matches':'differs from'} NIN (${d.name} / ${nin.name})</p>`;
+if(nin&&d!==nin&&d.dob&&nin.dob)h+=`<p class="${d.dob===nin.dob?'ok':'bad'}">${d.dob===nin.dob?'✅':'❌'} Date of birth on ${d.k} ${d.dob===nin.dob?'matches':'differs from'} NIN (${d.dob} / ${nin.dob})</p>`});
+$('doccheck').innerHTML=h}
+fetch('/static/eligibility.json').then(r=>r.json()).then(j=>{DATA=j.programmes||j;$('progs').innerHTML=DATA.map(p=>`<option value="${p.programme}">`).join('')}).catch(()=>{});
+const GR={A1:1,B2:2,B3:3,C4:4,C5:5,C6:6,D7:7,E8:8,F9:9};
+$('verify').onclick=()=>{const p=DATA.find(x=>x.programme.toLowerCase()===$('prog').value.trim().toLowerCase());
+if(!p){$('status').textContent='Choose a programme from the list.';return}
+const subs={};Object.values(docs).flat().forEach(d=>(d.subjects||[]).forEach(s=>{const k=s.name.toLowerCase();if(!subs[k]||GR[s.grade]<GR[subs[k]])subs[k]=s.grade}));
+const credits=Object.entries(subs).filter(([k,g])=>GR[g]<=6);
+const missing=(p.subjects||[]).filter(s=>s.compulsory&&!(subs[s.name.toLowerCase()]&&GR[subs[s.name.toLowerCase()]]<=6));
+const enough=credits.length>=(p.min_subjects||5);
+const ok=!missing.length&&enough;
+$('result').innerHTML=`<h1 class="${ok?'ok':'bad'}">${ok?'✅ ELIGIBLE':'❌ NOT ELIGIBLE'}</h1><p>${p.programme}</p>`+
+(missing.length?`<p>Missing credit in: <b>${missing.map(m=>m.name).join(', ')}</b></p>`:'')+
+(!enough?`<p>Credits found: ${credits.length}, minimum required: ${p.min_subjects||5}</p>`:'')+
+`<p>${credits.map(([k,g])=>k+' '+g).join(' · ')}</p>
+<a href="https://wa.me/2348109213232?text=Hello%2C%20I%20need%20guidance%20on%20my%20NOUN%20eligibility" target="_blank" rel="noopener" style="display:inline-block;background:#25D366;color:#fff;border-radius:12px;padding:14px 28px;font-weight:800;text-decoration:none">💬 Contact Course Counsellor</a>`};
+renderEntries();renderUp();
+</script>{% endblock %}
