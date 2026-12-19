@@ -95,13 +95,16 @@ $('calc').onclick=()=>{
  const isProject=c=>{const t=c.title.toLowerCase().trim();
    if(/project (management|evaluation|appraisal|planning|analysis|preparation|implementation|monitoring)|fundamentals of project|project appraisal/.test(t)) return false;
    return /^(research project|student research project|final year project|professional project|project)(\s|\/|\(|$)/.test(t)||/\bdissertation\b|\blong essay\b|\bthesis\b/.test(t)||/499$/.test(c.code);};
- const isNonExam=c=>isProject(c)||/siwes|industrial training|teaching practice|microteaching|practicum|seminar/.test(c.title.toLowerCase());
+ const isNonExam=c=>c.code==='DES303'||c.code==='MAC312'||isProject(c)||/siwes|industrial training|media attachment|internship|teaching practice|microteaching|practicum|seminar/.test(c.title.toLowerCase());
  const LAB=['BIO191','BIO192','BIO215','BIO218','CHM191','CHM192','CHM291','CHM292','CHM391','PHY107','PHY108','PHY191','PHY192','PHY291','PHY391','CIT104','CIT191','CIT192','CIT292','CYB191','CYB192','EHS209','EHS213'];
  const cfOf=c=>{
+ if(c.code==='DES303') return 5000;
+ if(c.code==='MAC312') return 6500;
+ if(/^NSC/.test(c.code)&&/practicum/i.test(c.title)) return 15000;
  const t=c.title.toLowerCase();
  if(isProject(c)) return lvlNum>=800?50000:lvlNum===700?40000:25000;
  if(/practicum/.test(t)) return isPG?(/^(NSC|PHS)/.test(c.code)?20000:15000):(/^(NSC|PHS)/.test(c.code)?15000:12000);
- if(/siwes|industrial training|teaching practice|microteaching/.test(t)) return 12000;
+ if(/siwes|industrial training|media attachment|internship|teaching practice|microteaching/.test(t)) return 12000;
  if(/seminar/.test(t)) return isPG?10000:5000;
  if(c.code==='MTH101'||LAB.includes(c.code)||/practical/.test(t)) return 5000;
  if(isPG) return 2000+1000*Math.max(c.units,1);
