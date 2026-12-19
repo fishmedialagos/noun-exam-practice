@@ -11,7 +11,7 @@
 <div><div class="el-card" id="result" style="text-align:center"><h2>Your result will show here</h2><p>Eligible or not, with reasons.</p>
 <a href="https://wa.me/2348109213232?text=Hello%2C%20I%20need%20guidance%20on%20my%20NOUN%20eligibility" target="_blank" rel="noopener" style="display:inline-block;background:#25D366;color:#fff;border-radius:12px;padding:14px 28px;font-weight:800;text-decoration:none">💬 Contact Course Counsellor</a></div></div></div></div>
 <script>
-const ENTRIES={'100 Level':['O\'Level Result','NIN Slip','Birth Certificate'],'Direct Entry 200':['O\'Level Result','OND Result','NIN Slip','Birth Certificate'],'Conversion 300':['O\'Level Result','HND Certificate','NIN Slip','Birth Certificate'],'PGD':['O\'Level Result','BSc Certificate','NYSC Certificate','NIN Slip','Birth Certificate'],'MSc':['O\'Level Result','BSc Certificate','NYSC Certificate','NIN Slip','Birth Certificate'],'Nursing':['O\'Level Result','Professional Certificate','Licence','Birth Certificate','NIN Slip']};
+const ENTRIES={'100 Level':['O\'Level Result','NIN Slip','Birth Certificate'],'Direct Entry 200':['O\'Level Result','OND Result','NIN Slip','Birth Certificate'],'Conversion 300':['O\'Level Result','HND Certificate','NIN Slip','Birth Certificate'],'PGD':['O\'Level Result','BSc/HND Certificate','NYSC Certificate','NIN Slip','Birth Certificate'],'MSc':['O\'Level Result','BSc Certificate','NYSC Certificate','NIN Slip','Birth Certificate'],'Nursing':['O\'Level Result','Professional Certificate','Licence','Birth Certificate','NIN Slip']};
 let entry='100 Level',docs={},DATA=[];
 const ENTRY_LEVELS={'100 Level':[100],'Direct Entry 200':[200],'Conversion 300':[300],'PGD':[700],'MSc':[800],'Nursing':[200,300]};
 function progForEntry(x){const lv=ENTRY_LEVELS[entry]||[];if(!(x.levels||[]).some(l=>lv.includes(l)))return false;if(entry==='Nursing')return /nurs/i.test(x.programme);if(entry==='MSc'&&/^mphil/i.test(x.programme))return false;return true}
@@ -21,22 +21,25 @@ function renderEntries(){$('entries').innerHTML=Object.keys(ENTRIES).map(e=>`<bu
 function renderUp(){$('uploads').innerHTML=ENTRIES[entry].map((d,i)=>`<label>${d}<small id="s${i}">Tap to upload</small><input type="file" accept="image/*" multiple onchange="readDoc(ENTRIES[entry][${i}],this,${i})"></label>`).join('')}
 async function readDoc(kind,input,i){$('s'+i).textContent='Reading…';let readOk=0;const fresh=[];for(const f of input.files){const fd=new FormData();fd.append('file',f);fd.append('kind',kind);
 try{const r=await fetch('/eligibility/read',{method:'POST',body:fd});const j=await r.json();if(j&&(j.name||j.dob||(j.subjects&&j.subjects.length))){readOk++;fresh.push(j)}}catch(e){}}
-docs[kind]=fresh.map((d,idx)=>({...d,label:kind.includes('Level')?`O'Level ${idx+1}`:kind}));$('s'+i).textContent=readOk?'✅ Read: '+[...input.files].map(f=>f.name).join(', '):'⚠️ Could not read — upload a clear photo/screenshot';checkDocs()}
+if(kind.includes('Level')){const seen=new Set((docs[kind]||[]).map(d=>JSON.stringify([d.name,d.dob,d.subjects])));docs[kind]=[...(docs[kind]||[]),...fresh.filter(d=>!seen.has(JSON.stringify([d.name,d.dob,d.subjects])))].map((d,idx)=>({...d,label:`O'Level ${idx+1}`}))}else docs[kind]=fresh.map(d=>({...d,label:kind}));$('s'+i).textContent=readOk?'✅ Read: '+[...input.files].map(f=>f.name).join(', '):'⚠️ Could not read — upload a clear photo/screenshot';checkDocs()}
 const norm=s=>(s||'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
+const tokMatch=(x,arr)=>arr.some(y=>x===y||(x.length===1&&y.startsWith(x))||(y.length===1&&x.startsWith(y)));
+const normDob=d=>{if(!d)return'';d=String(d).trim();let m=d.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');m=d.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');return d};
+function docIssues(){const all=Object.entries(docs).flatMap(([k,v])=>v.map(d=>({k,...d})));const issues=[];const nin=all.find(d=>d.k.includes('NIN')&&d.name);all.forEach(d=>{if(nin&&d!==nin&&d.name){const a=norm(d.name).split(' ').filter(Boolean),b=norm(nin.name).split(' ').filter(Boolean);if(!(a.every(x=>tokMatch(x,b))||b.every(x=>tokMatch(x,a))))issues.push('Name on '+(d.label||d.k)+' differs from NIN');else if(norm(d.name)!==norm(nin.name))issues.push('Name on '+(d.label||d.k)+' only partly matches NIN — check full name')}});const dobs=all.filter(d=>normDob(d.dob));const ref=dobs.find(d=>d.k.includes('NIN'))||dobs.find(d=>d.k.includes('Birth'))||dobs[0];dobs.forEach(d=>{if(ref&&d!==ref&&normDob(d.dob)!==normDob(ref.dob))issues.push('Date of birth on '+(d.label||d.k)+' differs from '+(ref.label||ref.k))});const ole=all.filter(d=>d.k.includes('Level'));if(ole.length>2)issues.push(ole.length+" O'Level results uploaded — NOUN allows maximum 2 sittings, confirm these are not 3 sittings");return issues}
 function checkDocs(){const all=Object.entries(docs).flatMap(([k,v])=>v.map(d=>({k,...d})));
 const nin=all.find(d=>d.k.includes('NIN')&&d.name);let h='<b>Document check</b>';
 if(all.length&&!nin)h+='<p class="warn">Upload NIN slip to verify names against it.</p>';
-all.forEach(d=>{if(nin&&d!==nin&&d.name){const a=norm(d.name).split(' '),b=norm(nin.name).split(' ');const sub=b.every(x=>a.includes(x))||a.every(x=>b.includes(x));const exact=norm(d.name)===norm(nin.name);h+=`<p class="${exact?'ok':sub?'warn':'bad'}">${exact?'✅':sub?'⚠️':'❌'} Name on ${d.label||d.k} ${exact?'matches':sub?'partly matches (check surname/full name on NIN photo)':'differs from'} NIN (${d.name} / ${nin.name})</p>`}});
-const dobs=all.filter(d=>d.dob);
+all.forEach(d=>{if(nin&&d!==nin&&d.name){const a=norm(d.name).split(' '),b=norm(nin.name).split(' ');const sub=b.every(x=>tokMatch(x,a))||a.every(x=>tokMatch(x,b));const exact=norm(d.name)===norm(nin.name);h+=`<p class="${exact?'ok':sub?'warn':'bad'}">${exact?'✅':sub?'⚠️':'❌'} Name on ${d.label||d.k} ${exact?'matches':sub?'partly matches (check surname/full name on NIN photo)':'differs from'} NIN (${d.name} / ${nin.name})</p>`}});
+const dobs=all.filter(d=>normDob(d.dob));
 const ref=dobs.find(d=>d.k.includes('NIN'))||dobs.find(d=>d.k.includes('Birth'))||dobs[0];
-dobs.forEach(d=>{if(ref&&d!==ref)h+=`<p class="${d.dob===ref.dob?'ok':'bad'}">${d.dob===ref.dob?'✅':'❌'} Date of birth on ${d.label||d.k} ${d.dob===ref.dob?'matches':'differs from'} ${ref.k} (${d.dob} / ${ref.dob})</p>`});
+dobs.forEach(d=>{if(ref&&d!==ref)h+=`<p class="${normDob(d.dob)===normDob(ref.dob)?'ok':'bad'}">${normDob(d.dob)===normDob(ref.dob)?'✅':'❌'} Date of birth on ${d.label||d.k} ${normDob(d.dob)===normDob(ref.dob)?'matches':'differs from'} ${ref.label||ref.k} (${normDob(d.dob)} / ${normDob(ref.dob)})</p>`});
 $('doccheck').innerHTML=h}
 fetch('/static/eligibility.json').then(r=>r.json()).then(j=>{DATA=j.programmes||j;renderProgs()}).catch(()=>{});
 const GR={A1:1,B2:2,B3:3,C4:4,C5:5,C6:6,D7:7,E8:8,F9:9};
-const ALIAS={'english':'english language','maths':'mathematics','math':'mathematics','literature':'literature in english','lit in english':'literature in english','civic':'civic education','agric':'agricultural science','agric science':'agricultural science','further maths':'further mathematics','irs':'islamic religion knowledge','islamic studies':'islamic religion knowledge','crk':'christian religion knowledge','general mathematics':'mathematics','financial accounting':'accounting','book keeping':'bookkeeping','book-keeping':'bookkeeping','christian religious knowledge':'christian religion knowledge'};
-const cleanSubj=n=>{let x=(n||'').replace(/^\*+\s*/,'').replace(/\s*\(.*$/,'').trim().toLowerCase();return ALIAS[x]||x};
+const ALIAS={'english':'english language','maths':'mathematics','math':'mathematics','literature':'literature in english','lit in english':'literature in english','civic':'civic education','agric':'agricultural science','agric science':'agricultural science','further maths':'further mathematics','irs':'islamic religion knowledge','islamic studies':'islamic religion knowledge','crk':'christian religion knowledge','general mathematics':'mathematics','financial accounting':'accounting','book keeping':'bookkeeping','book-keeping':'bookkeeping','christian religious knowledge':'christian religion knowledge','english studies':'english language','general maths':'mathematics','ict':'computer studies','information and communication technology':'computer studies','crs':'christian religious studies','bookkeeping':'book keeping'};
+const cleanSubj=n=>{let x=(n||'').replace(/^\*+\s*/,'').replace(/\s*\(.*$/,'').trim().toLowerCase().replace(/-/g,' ').replace(/\s+/g,' ');return ALIAS[x]||x};
 function evalProg(p,subs){if(!p.subjects||!p.subjects.length)return{unknown:true,missing:[],enough:false,ok:false};
-const credits=Object.entries(subs).filter(([k,g])=>GR[g]<=6);
+const limits={};(p.subjects||[]).forEach(x=>{const lim=GR[x.min_grade]||6;cleanSubj(x.name).split('/').map(t=>cleanSubj(t)).forEach(t=>{if(!limits[t]||lim>limits[t])limits[t]=lim})});const credits=Object.entries(subs).filter(([k,g])=>limits[k]&&GR[g]<=limits[k]);
 const missing=[],groups={};
 (p.subjects||[]).filter(x=>x.compulsory).forEach(x=>{const stars=(x.name.match(/^\*+/)||[''])[0].length;
 if(stars){(groups[stars]=groups[stars]||[]).push(cleanSubj(x.name))}
@@ -46,12 +49,17 @@ const enough=credits.length>=(p.min_subjects||5);
 return{unknown:false,missing,enough,credits,ok:!missing.length&&enough}}
 $('verify').onclick=()=>{const p=DATA.filter(progForEntry).find(x=>x.programme.toLowerCase()===$('prog').value.trim().toLowerCase());
 if(!p){$('status').textContent='Choose a programme for '+entry+' from the list.';return}
-const subs={};Object.values(docs).flat().forEach(d=>(d.subjects||[]).forEach(s=>{const k=cleanSubj(s.name);let g=(s.grade||'').toUpperCase().replace(/\s/g,'');g={A:'A1',B:'B3',C:'C6',D:'D7',E:'E8',F:'F9'}[g]||g;if(GR[g]&&(!subs[k]||GR[g]<GR[subs[k]]))subs[k]=g}));
+const subs={};(docs["O'Level Result"]||[]).forEach(d=>(d.subjects||[]).forEach(s=>{const k=cleanSubj(s.name);let g=(s.grade||'').toUpperCase().replace(/\s/g,'');g={A:'A1',B:'B3',C:'C6',D:'D7',E:'E8',F:'F9'}[g]||g;if(GR[g]&&(!subs[k]||GR[g]<GR[subs[k]]))subs[k]=g}));
 if(!Object.keys(subs).length){$('status').textContent='Upload a clear O\'Level result photo first — no subjects read yet.';return}
-const r=evalProg(p,subs);const credits=r.credits||[];
+const r=evalProg(p,subs);
+const qualDocs=Object.entries(docs).filter(([k])=>/BSc|HND|OND|Professional|Licence/.test(k)).flatMap(([k,v])=>v.map(d=>({k,...d})));
+let qualIssue='';
+if(['PGD','MSc','Direct Entry 200','Conversion 300','Nursing'].includes(entry)&&!qualDocs.length)qualIssue='Upload your '+(entry==='PGD'?'BSc/HND':entry==='MSc'?'BSc':entry==='Direct Entry 200'?'OND':entry==='Conversion 300'?'HND':'Professional Certificate/Licence')+' certificate to verify eligibility.';
+else if(entry==='MSc'&&qualDocs.length&&/third class|pass degree/i.test(qualDocs.map(d=>d.qualification||'').join(' ')))qualIssue='MSc requires at least Second Class Lower — certificate shows: '+qualDocs.map(d=>d.qualification).join(', ');
+else if(entry==='PGD'&&qualDocs.length&&/hnd[^a-z]*pass|pass[^a-z]*hnd/i.test(qualDocs.map(d=>d.qualification||'').join(' ')))qualIssue='PGD requires HND minimum Lower Credit or first degree minimum Third Class.';
 const notUploaded=ENTRIES[entry].filter(d=>!docs[d]||!docs[d].length);
-$('result').innerHTML=(r.unknown?`<h1 class="warn">⚠️ CONFIRM WITH COUNSELLOR</h1><p>${p.programme}</p><p>NOUN does not list subject requirements for this programme on its checker.</p>`
-:`<h1 class="${r.ok?'ok':'bad'}">${r.ok?'✅ ELIGIBLE':'❌ NOT ELIGIBLE'}</h1><p>${p.programme}</p>`+
+const issues=docIssues();const clean=r.ok&&!qualIssue&&!issues.length&&!notUploaded.length;$('result').innerHTML=(r.unknown?`<h1 class="warn">⚠️ CONFIRM WITH COUNSELLOR</h1><p>${p.programme}</p><p>NOUN does not list subject requirements for this programme on its checker.</p>`
+:`<h1 class="${clean?'ok':r.ok?'warn':'bad'}">${clean?'✅ ELIGIBLE':r.ok?'⚠️ SUBJECTS QUALIFY — DOCUMENT CHECK PENDING':'❌ NOT ELIGIBLE'}</h1><p>${p.programme}</p>`+(qualIssue?`<p class="warn">${qualIssue}</p>`:'')+(r.ok&&issues.length?`<p class="warn">${issues.join('<br>')}</p>`:'')+
 (r.missing.length?`<p>Missing credit in: <b>${r.missing.join(', ')}</b></p>`:'')+
 (!r.enough?`<p>Credits found: ${credits.length}, minimum required: ${p.min_subjects||5}</p>`:'')+
 `<p>${credits.map(([k,g])=>k+' '+g).join(' · ')}</p>`+
