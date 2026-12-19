@@ -51,6 +51,7 @@
 <div id="breakdown"></div>
 <div style="display:flex;gap:8px;margin-top:14px">
 <button type="button" id="printBtn" style="flex:1;background:#0b3d24;color:#fff;border:0;border-radius:10px;padding:13px;font-weight:800;cursor:pointer">🖨 Print / Save PDF</button>
+<button type="button" id="saveImgBtn" style="flex:1;background:#f2c94c;color:#0b3d24;border:0;border-radius:10px;padding:13px;font-weight:800;cursor:pointer">🖼 Save as Image</button>
 <button type="button" id="shareBtn" style="flex:1;background:#128c4a;color:#fff;border:0;border-radius:10px;padding:13px;font-weight:800;cursor:pointer">Share on WhatsApp</button></div>
 <p class="fc-small">Estimate only, based on 2026 portal rates — confirm on your NOUN portal before paying. Updated Dec 2026.</p>
 </section>
@@ -137,9 +138,11 @@ $('calc').onclick=()=>{
  <div style="font-size:12px;font-weight:800;color:#5a4300">TOTAL OF ALL FEES</div>
  <div style="font-size:32px;font-weight:900;color:#0b3d24">${fmt(total)}</div>${first?'<div style="font-size:12px;color:#5a4300">+ TISHIP ₦15,000 first semester of session</div>':''}${isPG?'<div style="font-size:12px;color:#5a4300">Postgraduate semester fee varies by programme — confirm on your portal</div>':''}</div><a id="startLearningBtn" href="/register" style="display:block;background:#128c4a;color:#fff;border-radius:12px;padding:15px;font-weight:800;margin-top:12px;font-size:16px;text-align:center;text-decoration:none">🎓 Start Learning These Courses Free</a>`;
  window._feeText='My NOUN school fees estimate: '+fmt(total)+' ('+ticks.length+' courses, '+units+' units). Check yours: https://mylecturetime.com.ng/fees';
- window._feeData={total:fmt(total),prog:progName,lvl:lvlName,sem:sem,courses:ticks.length,units:units,courseFee:fmt(courseFee),examFee:fmt(examFee),semesterFee:fmt(compulsory),rows:ticks.map(c=>({code:c.code,title:c.title,units:c.units,status:c.status||'C',cf:fmt(cfOf(c))}))};
+ window._feeData={total:fmt(total),prog:progName,lvl:lvlName,sem:sem,courses:ticks.length,units:units,courseFee:fmt(courseFee),examFee:fmt(examFee),semesterFee:fmt(compulsory),rows:ticks.map(c=>({code:c.code,title:c.title,units:c.units,status:c.status||'C',cf:fmt(cfOf(c)),ef:efOf(c)?fmt(efOf(c)):'—'}))};
  $('result').style.display='block';$('result').scrollIntoView({behavior:'smooth'});};
 document.getElementById('printBtn').onclick=()=>window.print();
+let _saveOnly=false;
+document.getElementById('saveImgBtn').onclick=()=>{_saveOnly=true;document.getElementById('shareBtn').click();};
 document.getElementById('shareBtn').onclick=async()=>{
  const d=window._feeData; if(!d)return;
  const H=520+d.rows.length*92+430;
@@ -150,14 +153,14 @@ document.getElementById('shareBtn').onclick=async()=>{
  x.fillStyle='#ffffff';x.font='bold 58px sans-serif';x.fillText('NOUN School Fees Estimate',540,160);
  x.fillStyle='#dcead9';let pf=38;x.font=pf+'px sans-serif';while(x.measureText(d.prog).width>1000&&pf>22){pf-=2;x.font=pf+'px sans-serif';}x.fillText(d.prog,540,225);x.font='38px sans-serif';x.fillText(d.lvl+' · '+d.sem,540,275);
  let y=360;x.textAlign='left';x.font='bold 34px sans-serif';x.fillStyle='#0b3d24';
- x.fillText('Code',50,y);x.fillText('Course',230,y);x.fillText('Unit',760,y);x.fillText('Fee',880,y);y+=24;
+ x.fillText('Code',40,y);x.fillText('Course',210,y);x.fillText('Unit',620,y);x.fillText('Course Fee',700,y);x.fillText('Exam Fee',900,y);y+=24;
  x.strokeStyle='#0b3d24';x.lineWidth=4;x.beginPath();x.moveTo(40,y);x.lineTo(1040,y);x.stroke();y+=58;
  d.rows.forEach((r,i)=>{
    if(i%2===0){x.fillStyle='#f4f8f4';x.fillRect(30,y-42,1020,84);}
-   x.fillStyle='#17301f';x.font='bold 34px sans-serif';x.fillText(r.code,50,y);
-   x.font='30px sans-serif';let t=r.title;while(x.measureText(t).width>500&&t.length>10)t=t.slice(0,-2);
-   x.fillText(t,230,y);x.fillText(r.units+' ('+r.status+')',760,y);
-   x.font='bold 32px sans-serif';x.fillText(r.cf,880,y);y+=92;});
+   x.fillStyle='#17301f';x.font='bold 34px sans-serif';x.fillText(r.code,40,y);
+   x.font='30px sans-serif';let t=r.title;while(x.measureText(t).width>390&&t.length>10)t=t.slice(0,-2);
+   x.fillText(t,210,y);x.fillText(r.units+' ('+r.status+')',620,y);
+   x.font='bold 30px sans-serif';x.fillText(r.cf,720,y);x.fillText(r.ef,920,y);y+=92;});
  y+=16;x.font='38px sans-serif';x.fillStyle='#17301f';
  const line=(a,b)=>{x.textAlign='left';x.fillText(a,50,y);x.textAlign='right';x.fillText(b,1030,y);y+=58;};
  line('Course fees ('+d.courses+' courses, '+d.units+' units)',d.courseFee);
@@ -170,6 +173,7 @@ document.getElementById('shareBtn').onclick=async()=>{
  x.fillStyle='#0b3d24';x.font='bold 38px sans-serif';x.fillText('Check yours: mylecturetime.com.ng/fees',540,y);
  cv.toBlob(async blob=>{
    const file=new File([blob],'noun-school-fees-estimate.png',{type:'image/png'});
+   if(_saveOnly){_saveOnly=false;const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='noun-school-fees-estimate.png';a.click();return;}
    if(navigator.canShare&&navigator.canShare({files:[file]})){
      try{await navigator.share({files:[file],text:window._feeText});return;}catch(e){if(e&&e.name==='AbortError')return;}
    }
