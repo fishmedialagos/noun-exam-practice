@@ -101,7 +101,7 @@ $('calc').onclick=()=>{
  const isNonExam=c=>c.code==='DES303'||c.code==='MAC312'||SIWES_CODES.includes(c.code)||isProject(c)||NONEXAM_RE.test(c.title.toLowerCase());
  const LAB=['BIO191','BIO192','BIO215','BIO218','CHM191','CHM192','CHM291','CHM292','CHM391','PHY107','PHY108','PHY191','PHY192','PHY291','PHY391','CIT104','CIT191','CIT192','CIT292','CYB191','CYB192','EHS209','EHS213'];
  const cfOf=c=>{
- if(c.code==='DES303') return 5000;
+ if(c.code==='DES303') return 3500;
  if(c.code==='MAC312') return 6500;
  if(/^NSC/.test(c.code)&&/practicum/i.test(c.title)) return 15000;
  const t=c.title.toLowerCase();
@@ -111,7 +111,7 @@ $('calc').onclick=()=>{
  if(/seminar/.test(t)) return isPG?10000:5000;
  if(c.code==='MTH101'||LAB.includes(c.code)||(/practical/.test(t)&&/^(BIO|CHM|PHY|CIT|CYB|EHS|PHS)/.test(c.code))) return 5000; // science practical levy only, not Practical French/Stylistic
  if(isPG) return 2000+1000*Math.max(c.units,1);
- return c.units>=5?3500:c.units===4?3000:c.units===3?2500:2000;};
+ return 500+1000*Math.max(c.units,1);};
  const efOf=c=>isNonExam(c)?0:(isPG?3000:1500);
  const courseFee=ticks.reduce((a,c)=>a+cfOf(c),0);
  const examFee=ticks.reduce((a,c)=>a+efOf(c),0);
