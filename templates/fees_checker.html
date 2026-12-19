@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}NOUN School Fees Checker{% endblock %}
+{% block content %}
+<style>
+.fc-wrap{max-width:560px;margin:0 auto}
+.fc-head{background:#0b3d24;color:#fff;padding:24px 18px;border-radius:22px;text-align:center}
+.fc-brand{color:#f2c94c;font-weight:800;font-size:13px}
+.fc-head h1{font-size:27px;margin:10px 0 8px}
+.fc-sub{color:#dcead9;margin:0}
+.fc-card{background:#fff;margin:16px 0;border-radius:16px;padding:18px 16px;box-shadow:0 2px 10px rgba(11,61,36,.10)}
+.fc-card label{display:block;font-weight:800;color:#0b3d24;margin:12px 0 6px}
+.fc-card select{width:100%;padding:13px;border:2px solid #cbd8cb;border-radius:12px;font-size:16px;background:#fff}
+.fc-cohort{display:flex;gap:8px}
+.fc-cohort button{flex:1;padding:12px;border-radius:12px;border:2px solid #cbd8cb;background:#fff;font-weight:700;cursor:pointer}
+.fc-cohort button.on{background:#0b3d24;color:#fff;border-color:#0b3d24}
+.fc-course{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #eef2ee}
+.fc-course input{width:20px;height:20px;margin-top:2px}
+.fc-btn{display:block;width:100%;border:0;cursor:pointer;font-weight:800;border-radius:12px;padding:16px;margin-top:16px;font-size:17px;background:#f2c94c;color:#0b3d24}
+.fc-row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed #e3eadf}
+.fc-total{font-size:20px;font-weight:900;color:#0b3d24}
+.fc-small{font-size:13px;color:#5a6b5e;line-height:1.55}
+@media print{body *{visibility:hidden}#result,#result *{visibility:visible}#result{position:absolute;top:0;left:0;right:0;box-shadow:none}#printBtn,#shareBtn{display:none}}
+</style>
+<div class="fc-wrap">
+<div class="fc-head"><div class="fc-brand">NOUN EXAM • MYLECTURETIME</div>
+<h1>NOUN School Fees Checker 💰</h1><p class="fc-sub">See your semester fees before you pay</p></div>
+<section class="fc-card">
+<label>When were you admitted?</label>
+<div class="fc-cohort" id="cohort">
+<button type="button" data-v="new">New student</button>
+<button type="button" data-v="recent" class="on">Returning student</button>
+</div>
+<label>Faculty</label><select id="faculty"><option value="">Select faculty…</option></select>
+<label>Programme</label><select id="programme"><option value="">Select programme…</option></select>
+<label>Level</label><select id="level"><option value="">Select level…</option></select>
+<label>Semester</label><select id="semester"><option value="">Select semester…</option></select>
+<div id="courses"></div>
+<button class="fc-btn" id="calc" type="button">Check My Fees</button>
+</section>
+<section class="fc-card" id="result" style="display:none">
+<h3 style="color:#0b3d24;margin-top:0">Your estimate</h3>
+<div id="breakdown"></div>
+<div style="display:flex;gap:8px;margin-top:14px">
+<button type="button" id="printBtn" style="flex:1;background:#0b3d24;color:#fff;border:0;border-radius:10px;padding:13px;font-weight:800;cursor:pointer">🖨 Print / Save PDF</button>
+<button type="button" id="shareBtn" style="flex:1;background:#128c4a;color:#fff;border:0;border-radius:10px;padding:13px;font-weight:800;cursor:pointer">Share on WhatsApp</button></div>
+<p class="fc-small">Estimate only, based on 2026 portal rates — confirm on your NOUN portal before paying. Updated Dec 2026.</p>
+</section>
+<section style="background:#128c4a;color:#fff;border-radius:16px;padding:18px 16px;margin-top:14px;text-align:center">
+<div style="font-weight:800;font-size:17px">📲 Join our WhatsApp Channel</div>
+<p style="margin:6px 0 12px;font-size:14px">NOUN SUPPORT, REGISTRATIONS, TMA &amp; EXAM TIPS</p>
+<a href="https://whatsapp.com/channel/0029VaAVT7hCxoB50eprtu1g" target="_blank" rel="noopener" style="display:inline-block;background:#fff;color:#128c4a;border-radius:999px;padding:10px 24px;font-weight:800;text-decoration:none">Join Channel</a>
+</section>
+<section style="border:2px dashed #b8860b;border-radius:16px;padding:16px;margin-top:14px;text-align:center;background:#fff8e1">
+<a href="https://wa.me/2348109213232?text=Hello%2C%20I%20want%20to%20advertise%20on%20NOUN%20Exam" target="_blank" rel="noopener" style="text-decoration:none">
+<div style="font-weight:800;color:#0b3d24">Advertise with us</div>
+<p style="margin:4px 0 0;font-size:13px;color:#5a6b5e">Reach NOUN students here — tap to chat on WhatsApp</p></a>
+</section>
+</div>
+<script>
+let DATA=null, cohort='recent', currentCourses=[];
+const $=id=>document.getElementById(id);
+const fmt=n=>'₦'+n.toLocaleString('en-NG');
+document.querySelectorAll('#cohort button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#cohort button').forEach(x=>x.classList.remove('on'));b.classList.add('on');cohort=b.dataset.v;});
+fetch('/static/read-ahead.json').then(r=>r.json()).then(d=>{DATA=d;
+ d.faculties.forEach((f,i)=>$('faculty').innerHTML+=`<option value="${i}">${f.faculty}</option>`);});
+function fill(sel,items,label){sel.innerHTML='<option value="">Select '+label+'…</option>';items.forEach((x,i)=>sel.innerHTML+=`<option value="${i}">${x}</option>`);}
+$('faculty').onchange=()=>{const f=DATA.faculties[$('faculty').value];fill($('programme'),f?f.programmes.map(p=>p.name):[],'programme');fill($('level'),[],'level');fill($('semester'),[],'semester');$('courses').innerHTML='';};
+$('programme').onchange=()=>{const p=prog();fill($('level'),p?p.levels.map(l=>l.level+' Level'):[],'level');fill($('semester'),[],'semester');$('courses').innerHTML='';};
+$('level').onchange=()=>{const l=lev();fill($('semester'),l?l.semesters.map(s=>s.semester===1?'First Semester':'Second Semester'):[],'semester');$('courses').innerHTML='';};
+$('semester').onchange=showCourses;
+function prog(){const f=DATA.faculties[$('faculty').value];return f&&$('programme').value!==''?f.programmes[$('programme').value]:null;}
+function lev(){const p=prog();return p&&$('level').value!==''?p.levels[$('level').value]:null;}
+function showCourses(){const l=lev();if(!l||$('semester').value==='')return;
+ currentCourses=l.semesters[$('semester').value].courses;
+ $('courses').innerHTML='<label>Your courses (tick the ones you will register)</label>'+currentCourses.map((c,i)=>
+ `<div class="fc-course"><input type="checkbox" class="fc-tick" data-i="${i}" ${c.status==='E'?'':'checked'}>
+ <div><strong>${c.code}</strong> · ${c.units} units ${c.status==='E'?'<span style="color:#b8860b;font-weight:700">Elective</span>':''}<br><span style="color:#5a6b5e;font-size:14px">${c.title}</span></div></div>`).join('');}
+$('calc').onclick=()=>{
+ const ticks=[...document.querySelectorAll('.fc-tick:checked')].map(t=>currentCourses[t.dataset.i]);
+ if(!ticks.length){alert('Select your faculty, programme, level and semester first.');return;}
+ const units=ticks.reduce((a,c)=>a+c.units,0);
+ if(units>24){alert('That is '+units+' units — NOUN limit is 24 units per semester. Untick some courses.');return;}
+ const compulsory=29500;
+ const courseFee=ticks.reduce((a,c)=>a+(c.units>=4?3000:c.units===3?2500:2000),0);
+ const examFee=ticks.length*1500;
+ const sem=$('semester').selectedOptions[0].textContent;
+ const first=sem.startsWith('First');
+ const tiship=first?15000:0, bio=first?2500:0;
+ const total=compulsory+courseFee+examFee;
+ const row=(a,b)=>`<div class="fc-row"><span>${a}</span><strong>${fmt(b)}</strong></div>`;
+ const cfOf=c=>c.units>=4?3000:c.units===3?2500:2000;
+ const rows=ticks.map((c,i)=>`<tr style="background:${i%2?'#fff':'#f4f8f4'}"><td style="padding:8px">${i+1}</td><td><strong>${c.code}</strong></td><td>${c.title}</td><td style="text-align:center">${c.units}</td><td style="text-align:center"><span style="background:${c.status==='E'?'#f2c94c':'#0b3d24'};color:${c.status==='E'?'#0b3d24':'#fff'};border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800">${c.status||'C'}</span></td><td style="text-align:right">${fmt(cfOf(c))}</td><td style="text-align:right">₦1,500</td><td style="text-align:center"><a href="/materials/download/${c.code}?action=download" style="color:#128c4a;font-weight:800;text-decoration:none">⬇</a></td></tr>`).join('');
+ const progName=$('programme').selectedOptions[0].textContent, lvlName=$('level').selectedOptions[0].textContent;
+ $('breakdown').innerHTML=`<div style="background:linear-gradient(135deg,#0b3d24,#128c4a);color:#fff;border-radius:14px;padding:18px;text-align:center;margin-bottom:12px">
+ <div style="color:#f2c94c;font-weight:800;font-size:11px;letter-spacing:1px">MYLECTURETIME.COM.NG</div>
+ <div style="font-size:20px;font-weight:800;margin:6px 0 2px">NOUN School Fees Estimate 💰</div>
+ <div style="font-size:14px;color:#dcead9">${progName} · ${lvlName} · ${sem}</div><div style="margin-top:10px"><span style="background:#f2c94c;color:#0b3d24;border-radius:999px;padding:4px 14px;font-size:12px;font-weight:800">${cohort==='new'?'New Student':'Returning Student'}</span> <span style="background:rgba(255,255,255,.18);border-radius:999px;padding:4px 14px;font-size:12px">${new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}</span></div><div style="background:rgba(255,255,255,.14);border:1px solid rgba(242,201,76,.6);border-radius:14px;padding:14px;margin-top:16px">
+ <div style="font-weight:800;font-size:15px">🐟 Need a trusted partner to help you with your payment &amp; registration?</div>
+ <a href="https://wa.me/2348109213232?text=Hello%20Mr%20Fish%2C%20I%20need%20help%20with%20my%20NOUN%20payment%20%26%20registration" target="_blank" rel="noopener" style="display:inline-block;background:#25d366;color:#fff;border-radius:999px;padding:11px 26px;font-weight:800;margin-top:10px;text-decoration:none">💬 WhatsApp Mr Fish: +234 810 921 3232</a></div></div>
+ <div style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse;min-width:520px">
+ <tr style="background:#0b3d24;color:#fff"><th style="padding:9px;text-align:left">S/N</th><th style="text-align:left">Code</th><th style="text-align:left">Title</th><th>Unit</th><th>Status</th><th style="text-align:right">Course Fee</th><th style="text-align:right">Exam Fee</th><th>Material</th></tr>${rows}</table></div>
+ <div style="display:flex;gap:8px;margin-top:14px;text-align:center;flex-wrap:wrap">
+ <div style="flex:1;min-width:70px;background:#f4f8f4;border-radius:12px;padding:10px"><div style="font-size:11px;color:#5a6b5e">TOTAL UNITS</div><b style="color:#0b3d24;font-size:16px">${units}</b></div>
+ <div style="flex:1;min-width:70px;background:#f4f8f4;border-radius:12px;padding:10px"><div style="font-size:11px;color:#5a6b5e">COURSE FEES</div><b style="color:#0b3d24;font-size:16px">${fmt(courseFee)}</b></div>
+ <div style="flex:1;min-width:70px;background:#f4f8f4;border-radius:12px;padding:10px"><div style="font-size:11px;color:#5a6b5e">EXAM FEES</div><b style="color:#0b3d24;font-size:16px">${fmt(examFee)}</b></div>
+ <div style="flex:1;min-width:70px;background:#f4f8f4;border-radius:12px;padding:10px"><div style="font-size:11px;color:#5a6b5e">SEMESTER FEE</div><b style="color:#0b3d24;font-size:16px">${fmt(compulsory)}</b></div></div>
+ <div style="background:linear-gradient(135deg,#f2c94c,#e8a93d);border-radius:14px;padding:16px;margin-top:12px;text-align:center">
+ <div style="font-size:12px;font-weight:800;color:#5a4300">TOTAL OF ALL FEES</div>
+ <div style="font-size:32px;font-weight:900;color:#0b3d24">${fmt(total)}</div><div style="font-size:12px;color:#5a4300">+ TISHIP ₦15,000 first semester of session</div></div><a href="/register" style="display:block;background:#128c4a;color:#fff;border-radius:12px;padding:15px;font-weight:800;margin-top:12px;font-size:16px;text-align:center;text-decoration:none">🎓 Start Learning These Courses Free</a><div style="background:#0b3d24;color:#fff;border-radius:14px;padding:16px;margin-top:14px;text-align:center">
+ <div style="font-weight:800">🐟 Need a trusted partner to help you with your payment &amp; registration?</div>
+ <a href="https://wa.me/2348109213232?text=Hello%20Mr%20Fish%2C%20I%20need%20help%20with%20my%20NOUN%20payment%20%26%20registration" target="_blank" rel="noopener" style="display:inline-block;background:#25d366;color:#fff;border-radius:999px;padding:11px 26px;font-weight:800;margin-top:10px;text-decoration:none">💬 WhatsApp Mr Fish: +234 810 921 3232</a></div>`;
+ window._feeText='My NOUN school fees estimate: '+fmt(total)+' ('+ticks.length+' courses, '+units+' units). Check yours: https://mylecturetime.com.ng/fees';
+ $('result').style.display='block';$('result').scrollIntoView({behavior:'smooth'});};
+document.getElementById('printBtn').onclick=()=>window.print();
+document.getElementById('shareBtn').onclick=()=>window.open('https://wa.me/?text='+encodeURIComponent(window._feeText||'https://mylecturetime.com.ng/fees'),'_blank');
+</script>
+{% endblock %}

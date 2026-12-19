@@ -120,7 +120,7 @@ def _require_dashboard_setup():
     if request.endpoint in (None, 'static', 'student_dashboard', 'logout',
                             'add_many_study_courses', 'open_study_course', 'confirm_current_semester',
                             'api_materials_search', 'index', 'login', 'register',
-                            'reset_password', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'ads_txt'):
+                            'reset_password', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'ads_txt', 'fees_checker'):
         return None
     if current_user.is_authenticated and not current_user.is_teacher() and (
             not getattr(current_user, 'onboarding_done', True)
@@ -969,6 +969,11 @@ def result_checker():
 @app.route('/ads.txt')
 def ads_txt():
     return 'google.com, pub-4370226432485351, DIRECT, f08c47fec0942fa0', 200, {'Content-Type': 'text/plain'}
+
+
+@app.route('/fees')
+def fees_checker():
+    return render_template('fees_checker.html')
 
 
 @app.route('/about')
