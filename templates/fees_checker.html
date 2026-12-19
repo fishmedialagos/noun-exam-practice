@@ -20,6 +20,14 @@
 .fc-total{font-size:20px;font-weight:900;color:#0b3d24}
 .fc-small{font-size:13px;color:#5a6b5e;line-height:1.55}
 @media print{body *{visibility:hidden}#result,#result *{visibility:visible}#result{position:absolute;top:0;left:0;right:0;box-shadow:none}#printBtn,#shareBtn{display:none}}
+@media (min-width:900px){
+.fc-wrap{max-width:980px}
+.fc-head h1{font-size:36px}
+.fc-card{padding:26px 28px}
+.fc-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}
+#courses{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
+#courses label{grid-column:1/-1}
+}
 </style>
 <div class="fc-wrap">
 <div class="fc-head"><div class="fc-brand">NOUN EXAM • MYLECTURETIME</div>
@@ -30,10 +38,10 @@
 <button type="button" data-v="new">New student</button>
 <button type="button" data-v="recent" class="on">Returning student</button>
 </div>
-<label>Faculty</label><select id="faculty"><option value="">Select faculty…</option></select>
-<label>Programme</label><select id="programme"><option value="">Select programme…</option></select>
-<label>Level</label><select id="level"><option value="">Select level…</option></select>
-<label>Semester</label><select id="semester"><option value="">Select semester…</option></select>
+<div class="fc-grid"><div><label>Faculty</label><select id="faculty"><option value="">Select faculty…</option></select>
+</div><div><label>Programme</label><select id="programme"><option value="">Select programme…</option></select>
+</div><div><label>Level</label><select id="level"><option value="">Select level…</option></select>
+</div><div><label>Semester</label><select id="semester"><option value="">Select semester…</option></select></div></div>
 <div id="courses"></div>
 <button class="fc-btn" id="calc" type="button">Check My Fees</button>
 </section>

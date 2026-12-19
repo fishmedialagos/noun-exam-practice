@@ -311,6 +311,7 @@
   }
   function run(root){
     if(cleaning) return;
+    if(document.querySelector('.fc-wrap')) return;
     cleaning=true;
     try{ clean(root||document.body); }finally{ cleaning=false; }
   }
