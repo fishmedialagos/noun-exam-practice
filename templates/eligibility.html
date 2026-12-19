@@ -3,7 +3,7 @@
 <div class="el-wrap"><div class="el-hero"><b>🐟 MyLectureTime</b><h1>Am I Qualified?</h1><p>Upload documents, choose programme, verify instantly.</p></div>
 <div class="el-card"><b>Entry type</b><div id="entries" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"></div></div>
 <div class="el-grid"><div class="el-card"><b>1. Upload documents</b><div class="up" id="uploads" style="margin-top:12px"></div>
-<div id="doccheck" style="margin-top:12px"></div>
+<p style="color:#6b7280;font-size:13px">Documents are read only for this check and are not saved on MyLectureTime.</p><div id="doccheck" style="margin-top:12px"></div>
 <b style="display:block;margin-top:16px">2. Programme you want</b>
 <input id="prog" list="progs" placeholder="Search programme e.g. BSc Computer Science" style="width:100%;padding:14px;border:1px solid #ccc;border-radius:10px;margin:10px 0;box-sizing:border-box"><datalist id="progs"></datalist>
 <button id="verify" style="width:100%;background:#0a8a4b;color:#fff;border:0;border-radius:12px;padding:14px;font-weight:800;cursor:pointer">VERIFY</button>
@@ -13,21 +13,27 @@
 <script>
 const ENTRIES={'100 Level':['O\'Level Result','NIN Slip','Birth Certificate'],'Direct Entry 200':['O\'Level Result','OND Result','NIN Slip','Birth Certificate'],'Conversion 300':['O\'Level Result','HND Certificate','NIN Slip','Birth Certificate'],'PGD':['O\'Level Result','BSc Certificate','NYSC Certificate','NIN Slip','Birth Certificate'],'MSc':['O\'Level Result','BSc Certificate','NYSC Certificate','NIN Slip','Birth Certificate'],'Nursing':['O\'Level Result','Professional Certificate','Licence','Birth Certificate','NIN Slip']};
 let entry='100 Level',docs={},DATA=[];
+const ENTRY_LEVELS={'100 Level':[100],'Direct Entry 200':[200],'Conversion 300':[300],'PGD':[700],'MSc':[800],'Nursing':[200,300]};
+function progForEntry(x){const lv=ENTRY_LEVELS[entry]||[];if(!(x.levels||[]).some(l=>lv.includes(l)))return false;if(entry==='Nursing')return /nurs/i.test(x.programme);if(entry==='MSc'&&/^mphil/i.test(x.programme))return false;return true}
+function renderProgs(){$('progs').innerHTML=DATA.filter(progForEntry).map(x=>`<option value="${x.programme}">`).join('')}
 const $=id=>document.getElementById(id);
-function renderEntries(){$('entries').innerHTML=Object.keys(ENTRIES).map(e=>`<button class="chip ${e===entry?'on':''}" onclick="entry='${e}';docs={};renderEntries();renderUp()">${e}</button>`).join('')}
+function renderEntries(){$('entries').innerHTML=Object.keys(ENTRIES).map(e=>`<button class="chip ${e===entry?'on':''}" onclick="entry='${e}';docs={};$('prog').value='';$('doccheck').innerHTML='';renderEntries();renderUp();renderProgs()">${e}</button>`).join('')}
 function renderUp(){$('uploads').innerHTML=ENTRIES[entry].map((d,i)=>`<label>${d}<small id="s${i}">Tap to upload</small><input type="file" accept="image/*" multiple onchange="readDoc(ENTRIES[entry][${i}],this,${i})"></label>`).join('')}
-async function readDoc(kind,input,i){$('s'+i).textContent='Reading…';let readOk=0;for(const f of input.files){const fd=new FormData();fd.append('file',f);fd.append('kind',kind);
-try{const r=await fetch('/eligibility/read',{method:'POST',body:fd});const j=await r.json();if(j&&(j.name||j.dob||(j.subjects&&j.subjects.length))){readOk++;(docs[kind]=docs[kind]||[]).push(j)}}catch(e){}}
-$('s'+i).textContent=readOk?'✅ Read: '+[...input.files].map(f=>f.name).join(', '):'⚠️ Could not read — upload a clear photo/screenshot';checkDocs()}
+async function readDoc(kind,input,i){$('s'+i).textContent='Reading…';let readOk=0;const fresh=[];for(const f of input.files){const fd=new FormData();fd.append('file',f);fd.append('kind',kind);
+try{const r=await fetch('/eligibility/read',{method:'POST',body:fd});const j=await r.json();if(j&&(j.name||j.dob||(j.subjects&&j.subjects.length))){readOk++;fresh.push(j)}}catch(e){}}
+docs[kind]=fresh;$('s'+i).textContent=readOk?'✅ Read: '+[...input.files].map(f=>f.name).join(', '):'⚠️ Could not read — upload a clear photo/screenshot';checkDocs()}
 const norm=s=>(s||'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
 function checkDocs(){const all=Object.entries(docs).flatMap(([k,v])=>v.map(d=>({k,...d})));
-const nin=all.find(d=>d.k.includes('NIN'));let h='<b>Document check</b>';
-all.forEach(d=>{if(nin&&d!==nin&&d.name&&nin.name)h+=`<p class="${norm(d.name)===norm(nin.name)?'ok':'bad'}">${norm(d.name)===norm(nin.name)?'✅':'❌'} Name on ${d.k} ${norm(d.name)===norm(nin.name)?'matches':'differs from'} NIN (${d.name} / ${nin.name})</p>`;
-if(nin&&d!==nin&&d.dob&&nin.dob)h+=`<p class="${d.dob===nin.dob?'ok':'bad'}">${d.dob===nin.dob?'✅':'❌'} Date of birth on ${d.k} ${d.dob===nin.dob?'matches':'differs from'} NIN (${d.dob} / ${nin.dob})</p>`});
+const nin=all.find(d=>d.k.includes('NIN')&&d.name);let h='<b>Document check</b>';
+if(all.length&&!nin)h+='<p class="warn">Upload NIN slip to verify names against it.</p>';
+all.forEach(d=>{if(nin&&d!==nin&&d.name){const a=norm(d.name).split(' '),b=norm(nin.name).split(' ');const sub=b.every(x=>a.includes(x))||a.every(x=>b.includes(x));const exact=norm(d.name)===norm(nin.name);h+=`<p class="${exact?'ok':sub?'warn':'bad'}">${exact?'✅':sub?'⚠️':'❌'} Name on ${d.k} ${exact?'matches':sub?'partly matches (check surname/full name on NIN photo)':'differs from'} NIN (${d.name} / ${nin.name})</p>`}});
+const dobs=all.filter(d=>d.dob);
+const ref=dobs.find(d=>d.k.includes('NIN'))||dobs.find(d=>d.k.includes('Birth'))||dobs[0];
+dobs.forEach(d=>{if(ref&&d!==ref)h+=`<p class="${d.dob===ref.dob?'ok':'bad'}">${d.dob===ref.dob?'✅':'❌'} Date of birth on ${d.k} ${d.dob===ref.dob?'matches':'differs from'} ${ref.k} (${d.dob} / ${ref.dob})</p>`});
 $('doccheck').innerHTML=h}
-fetch('/static/eligibility.json').then(r=>r.json()).then(j=>{DATA=j.programmes||j;$('progs').innerHTML=DATA.map(p=>`<option value="${p.programme}">`).join('')}).catch(()=>{});
+fetch('/static/eligibility.json').then(r=>r.json()).then(j=>{DATA=j.programmes||j;renderProgs()}).catch(()=>{});
 const GR={A1:1,B2:2,B3:3,C4:4,C5:5,C6:6,D7:7,E8:8,F9:9};
-const ALIAS={'english':'english language','maths':'mathematics','math':'mathematics','literature':'literature in english','lit in english':'literature in english','civic':'civic education','agric':'agricultural science','agric science':'agricultural science','further maths':'further mathematics','irs':'islamic religion knowledge','islamic studies':'islamic religion knowledge','crk':'christian religion knowledge','christian religious knowledge':'christian religion knowledge'};
+const ALIAS={'english':'english language','maths':'mathematics','math':'mathematics','literature':'literature in english','lit in english':'literature in english','civic':'civic education','agric':'agricultural science','agric science':'agricultural science','further maths':'further mathematics','irs':'islamic religion knowledge','islamic studies':'islamic religion knowledge','crk':'christian religion knowledge','general mathematics':'mathematics','financial accounting':'accounting','book keeping':'bookkeeping','book-keeping':'bookkeeping','christian religious knowledge':'christian religion knowledge'};
 const cleanSubj=n=>{let x=(n||'').replace(/^\*+\s*/,'').replace(/\s*\(.*$/,'').trim().toLowerCase();return ALIAS[x]||x};
 function evalProg(p,subs){if(!p.subjects||!p.subjects.length)return{unknown:true,missing:[],enough:false,ok:false};
 const credits=Object.entries(subs).filter(([k,g])=>GR[g]<=6);
@@ -38,9 +44,9 @@ else if(!(subs[cleanSubj(x.name)]&&GR[subs[cleanSubj(x.name)]]<=6))missing.push(
 Object.values(groups).forEach(g=>{if(!g.some(n=>subs[n]&&GR[subs[n]]<=6))missing.push('one of: '+g.join(' / '))});
 const enough=credits.length>=(p.min_subjects||5);
 return{unknown:false,missing,enough,credits,ok:!missing.length&&enough}}
-$('verify').onclick=()=>{const p=DATA.find(x=>x.programme.toLowerCase()===$('prog').value.trim().toLowerCase());
-if(!p){$('status').textContent='Choose a programme from the list.';return}
-const subs={};Object.values(docs).flat().forEach(d=>(d.subjects||[]).forEach(s=>{const k=cleanSubj(s.name);const g=(s.grade||'').toUpperCase();if(GR[g]&&(!subs[k]||GR[g]<GR[subs[k]]))subs[k]=g}));
+$('verify').onclick=()=>{const p=DATA.filter(progForEntry).find(x=>x.programme.toLowerCase()===$('prog').value.trim().toLowerCase());
+if(!p){$('status').textContent='Choose a programme for '+entry+' from the list.';return}
+const subs={};Object.values(docs).flat().forEach(d=>(d.subjects||[]).forEach(s=>{const k=cleanSubj(s.name);let g=(s.grade||'').toUpperCase().replace(/\s/g,'');g={A:'A1',B:'B3',C:'C6',D:'D7',E:'E8',F:'F9'}[g]||g;if(GR[g]&&(!subs[k]||GR[g]<GR[subs[k]]))subs[k]=g}));
 if(!Object.keys(subs).length){$('status').textContent='Upload a clear O\'Level result photo first — no subjects read yet.';return}
 const r=evalProg(p,subs);const credits=r.credits||[];
 const notUploaded=ENTRIES[entry].filter(d=>!docs[d]||!docs[d].length);
@@ -49,7 +55,7 @@ $('result').innerHTML=(r.unknown?`<h1 class="warn">⚠️ CONFIRM WITH COUNSELLO
 (r.missing.length?`<p>Missing credit in: <b>${r.missing.join(', ')}</b></p>`:'')+
 (!r.enough?`<p>Credits found: ${credits.length}, minimum required: ${p.min_subjects||5}</p>`:'')+
 `<p>${credits.map(([k,g])=>k+' '+g).join(' · ')}</p>`+
-(!r.ok?(()=>{const lvl={'100 Level':[100],'Direct Entry 200':[200],'Conversion 300':[300],'PGD':[700],'MSc':[800],'Nursing':[200,300]}[entry]||[];const sug=DATA.filter(x=>x!==p&&(x.levels||[]).some(l=>lvl.includes(l))&&evalProg(x,subs).ok).slice(0,8);
+(!r.ok?(()=>{const sug=DATA.filter(x=>x!==p&&progForEntry(x)&&evalProg(x,subs).ok).slice(0,8);
 return sug.length?`<p><b>Programmes you qualify for:</b><br>${sug.map(x=>x.programme).join('<br>')}</p>`:''})():''))+
 (notUploaded.length?`<p class="warn">Documents not uploaded yet: ${notUploaded.join(', ')}</p>`:'')+
 `<a href="https://wa.me/2348109213232?text=Hello%2C%20I%20need%20guidance%20on%20my%20NOUN%20eligibility" target="_blank" rel="noopener" style="display:inline-block;background:#25D366;color:#fff;border-radius:12px;padding:14px 28px;font-weight:800;text-decoration:none">💬 Contact Course Counsellor</a>`};
