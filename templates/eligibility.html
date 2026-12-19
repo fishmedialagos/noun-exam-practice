@@ -18,7 +18,7 @@ function renderEntries(){$('entries').innerHTML=Object.keys(ENTRIES).map(e=>`<bu
 function renderUp(){$('uploads').innerHTML=ENTRIES[entry].map((d,i)=>`<label>${d}<small id="s${i}">Tap to upload</small><input type="file" accept="image/*,.pdf" multiple onchange="readDoc('${d}',this,${i})"></label>`).join('')}
 async function readDoc(kind,input,i){$('s'+i).textContent='Reading…';for(const f of input.files){const fd=new FormData();fd.append('file',f);fd.append('kind',kind);
 try{const r=await fetch('/eligibility/read',{method:'POST',body:fd});const j=await r.json();(docs[kind]=docs[kind]||[]).push(j)}catch(e){}}
-$('s'+i).textContent='✅ Uploaded';checkDocs()}
+$('s'+i).textContent='✅ '+[...input.files].map(f=>f.name).join(', ');checkDocs()}
 const norm=s=>(s||'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
 function checkDocs(){const all=Object.entries(docs).flatMap(([k,v])=>v.map(d=>({k,...d})));
 const nin=all.find(d=>d.k.includes('NIN'));let h='<b>Document check</b>';
@@ -37,7 +37,9 @@ const ok=!missing.length&&enough;
 $('result').innerHTML=`<h1 class="${ok?'ok':'bad'}">${ok?'✅ ELIGIBLE':'❌ NOT ELIGIBLE'}</h1><p>${p.programme}</p>`+
 (missing.length?`<p>Missing credit in: <b>${missing.map(m=>m.name).join(', ')}</b></p>`:'')+
 (!enough?`<p>Credits found: ${credits.length}, minimum required: ${p.min_subjects||5}</p>`:'')+
-`<p>${credits.map(([k,g])=>k+' '+g).join(' · ')}</p>
+`<p>${credits.map(([k,g])=>k+' '+g).join(' · ')}</p>`+
+(!ok?(()=>{const sug=DATA.filter(x=>x!==p&&(x.subjects||[]).filter(y=>y.compulsory).every(y=>subs[y.name.toLowerCase()]&&GR[subs[y.name.toLowerCase()]]<=6)&&credits.length>=(x.min_subjects||5)).slice(0,8);
+return sug.length?`<p><b>Programmes you qualify for:</b><br>${sug.map(x=>x.programme).join('<br>')}</p>`:''})():'')+
 <a href="https://wa.me/2348109213232?text=Hello%2C%20I%20need%20guidance%20on%20my%20NOUN%20eligibility" target="_blank" rel="noopener" style="display:inline-block;background:#25D366;color:#fff;border-radius:12px;padding:14px 28px;font-weight:800;text-decoration:none">💬 Contact Course Counsellor</a>`};
 renderEntries();renderUp();
 </script>{% endblock %}
