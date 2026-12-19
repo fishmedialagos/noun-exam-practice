@@ -19,7 +19,7 @@
 .fc-row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed #e3eadf}
 .fc-total{font-size:20px;font-weight:900;color:#0b3d24}
 .fc-small{font-size:13px;color:#5a6b5e;line-height:1.55}
-@media print{*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}@page{size:A4;margin:10mm}#result{font-size:12px}#result table{font-size:11px!important}body *{visibility:hidden}#result,#result *{visibility:visible}#result{position:absolute;top:0;left:0;right:0;box-shadow:none}#printBtn,#shareBtn{display:none}}
+@media print{*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}@page{size:A4;margin:10mm}body{background:#fff!important}nav,footer,#installPopup,.bg-success{display:none!important}main{margin:0!important;padding:0!important;max-width:none!important}.fc-wrap{max-width:none!important}.fc-wrap>*:not(#result){display:none!important}#result{display:block!important;font-size:12px;box-shadow:none!important;margin:0!important;padding:0!important}#result table{font-size:11px!important;min-width:0!important}#printBtn,#shareBtn{display:none!important}}
 @media (min-width:900px){
 .fc-wrap{max-width:980px}
 .fc-head h1{font-size:36px}
@@ -104,9 +104,7 @@ $('calc').onclick=()=>{
  $('breakdown').innerHTML=`<div style="background:linear-gradient(135deg,#0b3d24,#128c4a);color:#fff;border-radius:14px;padding:18px;text-align:center;margin-bottom:12px">
  <div style="color:#f2c94c;font-weight:800;font-size:11px;letter-spacing:1px">MYLECTURETIME.COM.NG</div>
  <div style="font-size:20px;font-weight:800;margin:6px 0 2px">NOUN School Fees Estimate 💰</div>
- <div style="font-size:14px;color:#dcead9">${progName} · ${lvlName} · ${sem}</div><div style="margin-top:10px"><span style="background:#f2c94c;color:#0b3d24;border-radius:999px;padding:4px 14px;font-size:12px;font-weight:800">${cohort==='new'?'New Student':cohort==='direct'?'Direct Entry Student':'Returning Student'}</span> <span style="background:rgba(255,255,255,.18);border-radius:999px;padding:4px 14px;font-size:12px">${new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}</span></div><div style="background:rgba(255,255,255,.14);border:1px solid rgba(242,201,76,.6);border-radius:12px;padding:9px;margin-top:10px">
- <div style="font-weight:800;font-size:13px">🐟 Need a trusted partner to help you with your payment &amp; registration?</div>
- <a href="https://wa.me/2348109213232?text=Hello%20Mr%20Fish%2C%20I%20need%20help%20with%20my%20NOUN%20payment%20%26%20registration" target="_blank" rel="noopener" style="display:inline-block;background:#25d366;color:#fff;border-radius:999px;padding:7px 18px;font-weight:800;margin-top:6px;text-decoration:none;font-size:13px">💬 WhatsApp Mr Fish: +234 810 921 3232</a></div></div>
+ <div style="font-size:14px;color:#dcead9">${progName} · ${lvlName} · ${sem}</div><div style="margin-top:10px"><span style="background:#f2c94c;color:#0b3d24;border-radius:999px;padding:4px 14px;font-size:12px;font-weight:800">${cohort==='new'?'New Student':cohort==='direct'?'Direct Entry Student':'Returning Student'}</span> <span style="background:rgba(255,255,255,.18);border-radius:999px;padding:4px 14px;font-size:12px">${new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}</span></div></div>
  <div style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse;min-width:520px">
  <tr style="background:#0b3d24;color:#fff"><th style="padding:9px;text-align:left">S/N</th><th style="text-align:left">Code</th><th style="text-align:left">Title</th><th>Unit</th><th>Status</th><th style="text-align:right">Course Fee</th><th style="text-align:right">Exam Fee</th><th>Material</th></tr>${rows}</table></div>
  <div style="display:flex;gap:8px;margin-top:14px;text-align:center;flex-wrap:wrap">
@@ -116,9 +114,7 @@ $('calc').onclick=()=>{
  <div style="flex:1;min-width:70px;background:#f4f8f4;border-radius:12px;padding:10px"><div style="font-size:11px;color:#5a6b5e">SEMESTER FEE</div><b style="color:#0b3d24;font-size:16px">${fmt(compulsory)}</b></div></div>
  <div style="background:linear-gradient(135deg,#f2c94c,#e8a93d);border-radius:14px;padding:16px;margin-top:12px;text-align:center">
  <div style="font-size:12px;font-weight:800;color:#5a4300">TOTAL OF ALL FEES</div>
- <div style="font-size:32px;font-weight:900;color:#0b3d24">${fmt(total)}</div><div style="font-size:12px;color:#5a4300">+ TISHIP ₦15,000 first semester of session</div></div><a href="/register" style="display:block;background:#128c4a;color:#fff;border-radius:12px;padding:15px;font-weight:800;margin-top:12px;font-size:16px;text-align:center;text-decoration:none">🎓 Start Learning These Courses Free</a><div style="background:#0b3d24;color:#fff;border-radius:12px;padding:10px;margin-top:10px;text-align:center">
- <div style="font-weight:800;font-size:13px">🐟 Need a trusted partner to help you with your payment &amp; registration?</div>
- <a href="https://wa.me/2348109213232?text=Hello%20Mr%20Fish%2C%20I%20need%20help%20with%20my%20NOUN%20payment%20%26%20registration" target="_blank" rel="noopener" style="display:inline-block;background:#25d366;color:#fff;border-radius:999px;padding:7px 18px;font-weight:800;margin-top:6px;text-decoration:none;font-size:13px">💬 WhatsApp Mr Fish: +234 810 921 3232</a></div>`;
+ <div style="font-size:32px;font-weight:900;color:#0b3d24">${fmt(total)}</div><div style="font-size:12px;color:#5a4300">+ TISHIP ₦15,000 first semester of session</div></div><a href="/register" style="display:block;background:#128c4a;color:#fff;border-radius:12px;padding:15px;font-weight:800;margin-top:12px;font-size:16px;text-align:center;text-decoration:none">🎓 Start Learning These Courses Free</a>`;
  window._feeText='My NOUN school fees estimate: '+fmt(total)+' ('+ticks.length+' courses, '+units+' units). Check yours: https://mylecturetime.com.ng/fees';
  $('result').style.display='block';$('result').scrollIntoView({behavior:'smooth'});};
 document.getElementById('printBtn').onclick=()=>window.print();
