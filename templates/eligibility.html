@@ -21,15 +21,15 @@ function renderEntries(){$('entries').innerHTML=Object.keys(ENTRIES).map(e=>`<bu
 function renderUp(){$('uploads').innerHTML=ENTRIES[entry].map((d,i)=>`<label>${d}<small id="s${i}">Tap to upload</small><input type="file" accept="image/*" multiple onchange="readDoc(ENTRIES[entry][${i}],this,${i})"></label>`).join('')}
 async function readDoc(kind,input,i){$('s'+i).textContent='Reading…';let readOk=0;const fresh=[];for(const f of input.files){const fd=new FormData();fd.append('file',f);fd.append('kind',kind);
 try{const r=await fetch('/eligibility/read',{method:'POST',body:fd});const j=await r.json();if(j&&(j.name||j.dob||(j.subjects&&j.subjects.length))){readOk++;fresh.push(j)}}catch(e){}}
-docs[kind]=fresh;$('s'+i).textContent=readOk?'✅ Read: '+[...input.files].map(f=>f.name).join(', '):'⚠️ Could not read — upload a clear photo/screenshot';checkDocs()}
+docs[kind]=fresh.map((d,idx)=>({...d,label:kind.includes('Level')?`O'Level ${idx+1}`:kind}));$('s'+i).textContent=readOk?'✅ Read: '+[...input.files].map(f=>f.name).join(', '):'⚠️ Could not read — upload a clear photo/screenshot';checkDocs()}
 const norm=s=>(s||'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
 function checkDocs(){const all=Object.entries(docs).flatMap(([k,v])=>v.map(d=>({k,...d})));
 const nin=all.find(d=>d.k.includes('NIN')&&d.name);let h='<b>Document check</b>';
 if(all.length&&!nin)h+='<p class="warn">Upload NIN slip to verify names against it.</p>';
-all.forEach(d=>{if(nin&&d!==nin&&d.name){const a=norm(d.name).split(' '),b=norm(nin.name).split(' ');const sub=b.every(x=>a.includes(x))||a.every(x=>b.includes(x));const exact=norm(d.name)===norm(nin.name);h+=`<p class="${exact?'ok':sub?'warn':'bad'}">${exact?'✅':sub?'⚠️':'❌'} Name on ${d.k} ${exact?'matches':sub?'partly matches (check surname/full name on NIN photo)':'differs from'} NIN (${d.name} / ${nin.name})</p>`}});
+all.forEach(d=>{if(nin&&d!==nin&&d.name){const a=norm(d.name).split(' '),b=norm(nin.name).split(' ');const sub=b.every(x=>a.includes(x))||a.every(x=>b.includes(x));const exact=norm(d.name)===norm(nin.name);h+=`<p class="${exact?'ok':sub?'warn':'bad'}">${exact?'✅':sub?'⚠️':'❌'} Name on ${d.label||d.k} ${exact?'matches':sub?'partly matches (check surname/full name on NIN photo)':'differs from'} NIN (${d.name} / ${nin.name})</p>`}});
 const dobs=all.filter(d=>d.dob);
 const ref=dobs.find(d=>d.k.includes('NIN'))||dobs.find(d=>d.k.includes('Birth'))||dobs[0];
-dobs.forEach(d=>{if(ref&&d!==ref)h+=`<p class="${d.dob===ref.dob?'ok':'bad'}">${d.dob===ref.dob?'✅':'❌'} Date of birth on ${d.k} ${d.dob===ref.dob?'matches':'differs from'} ${ref.k} (${d.dob} / ${ref.dob})</p>`});
+dobs.forEach(d=>{if(ref&&d!==ref)h+=`<p class="${d.dob===ref.dob?'ok':'bad'}">${d.dob===ref.dob?'✅':'❌'} Date of birth on ${d.label||d.k} ${d.dob===ref.dob?'matches':'differs from'} ${ref.k} (${d.dob} / ${ref.dob})</p>`});
 $('doccheck').innerHTML=h}
 fetch('/static/eligibility.json').then(r=>r.json()).then(j=>{DATA=j.programmes||j;renderProgs()}).catch(()=>{});
 const GR={A1:1,B2:2,B3:3,C4:4,C5:5,C6:6,D7:7,E8:8,F9:9};
@@ -55,7 +55,7 @@ $('result').innerHTML=(r.unknown?`<h1 class="warn">⚠️ CONFIRM WITH COUNSELLO
 (r.missing.length?`<p>Missing credit in: <b>${r.missing.join(', ')}</b></p>`:'')+
 (!r.enough?`<p>Credits found: ${credits.length}, minimum required: ${p.min_subjects||5}</p>`:'')+
 `<p>${credits.map(([k,g])=>k+' '+g).join(' · ')}</p>`+
-(!r.ok?(()=>{const sug=DATA.filter(x=>x!==p&&progForEntry(x)&&evalProg(x,subs).ok).slice(0,8);
+(!r.ok?(()=>{const sug=DATA.filter(x=>x!==p&&progForEntry(x)&&evalProg(x,subs).ok).slice(0,20);
 return sug.length?`<p><b>Programmes you qualify for:</b><br>${sug.map(x=>x.programme).join('<br>')}</p>`:''})():''))+
 (notUploaded.length?`<p class="warn">Documents not uploaded yet: ${notUploaded.join(', ')}</p>`:'')+
 `<a href="https://wa.me/2348109213232?text=Hello%2C%20I%20need%20guidance%20on%20my%20NOUN%20eligibility" target="_blank" rel="noopener" style="display:inline-block;background:#25D366;color:#fff;border-radius:12px;padding:14px 28px;font-weight:800;text-decoration:none">💬 Contact Course Counsellor</a>`};
