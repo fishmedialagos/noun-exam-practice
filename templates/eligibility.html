@@ -71,7 +71,7 @@ const normQ=q=>' '+((q||'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z ]
 function acceptedFor(prog,suffix){const keys=Object.keys(DISC);
  const k=keys.find(x=>x.toLowerCase()===prog.toLowerCase()+' '+suffix)||keys.find(x=>x.toLowerCase()===prog.toLowerCase());
  return k?DISC[k]:null}
-function discMatch(q,accepted){const nq=normQ(q);return (accepted||[]).some(a=>nq.includes(' '+a.toLowerCase().trim()+' '))}
+function discMatch(q,accepted){const nq=normQ(q);return (accepted||[]).some(a=>nq.includes(normQ(a)))}
 function suffixFor(d){if(entry==='PGD')return /HND/.test(d.k)?'(hnd)':'(first degree)';
  if(entry==='MSc')return '(first degree)';
  if(entry==='Direct Entry 200')return '(direct entry 200)';
@@ -86,7 +86,10 @@ else if(['PGD','MSc','Direct Entry 200','Conversion 300'].includes(entry)&&qualD
  else{let anyList=false,anyMatch=false,shown=null;
   readable.forEach(d=>{const acc=acceptedFor(p.programme,suffixFor(d));
    if(acc&&acc.length){anyList=true;shown=shown||acc;if(discMatch(d.qualification,acc))anyMatch=true}});
-  if(anyList&&!anyMatch){discRejected=true;
+  const NCE_ONLY=['BA(Ed) Early Childhood Education','BA(Ed) English','BA(Ed) French','BA(Ed) Primary Education','BSc(Ed) Agricultural Science','BSc(Ed) Biology','BSc(Ed) Business Education','BSc(Ed) Chemistry','BSc(Ed) Computer Science','BSc(Ed) Integrated Science','BSc(Ed) Mathematics','BSc(Ed) Physics'];
+  if(entry==='Direct Entry 200'&&NCE_ONLY.includes(p.programme)&&!/nigeria certificate in education|\bnce\b/i.test(readable.map(d=>d.qualification).join(' '))){discRejected=true;
+   discIssue='NOUN checker accepts NCE, not OND, for Direct Entry 200 into '+p.programme+'. If you hold NCE, upload it in the OND box and confirm with counsellor.'}
+  else if(anyList&&!anyMatch){discRejected=true;
    discIssue='Your discipline ('+readable.map(d=>d.qualification).join(', ')+') is not accepted for '+p.programme+'. Accepted: '+shown.slice(0,12).join(', ')+'.'}
   else if(!anyList)discIssue='NOUN does not publish accepted disciplines for '+p.programme+' at '+entry+' — confirm with counsellor.'}}
 const qualRejected=/requires/.test(qualIssue)&&qualDocs.length&&qualDocs.some(d=>(d.qualification||'').trim());
