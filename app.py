@@ -996,6 +996,27 @@ def eligibility_read():
     if not key:
         return jsonify({'name': '', 'dob': '', 'subjects': [], 'qualification': ''})
     mime = f.mimetype or 'image/jpeg'
+    if mime == 'application/pdf' or (f.filename or '').lower().endswith('.pdf'):
+        try:
+            from pypdf import PdfReader
+            text = '\n'.join((pg.extract_text() or '') for pg in PdfReader(io.BytesIO(data)).pages)[:12000]
+        except Exception:
+            text = ''
+        if not text.strip():
+            return jsonify({'name': '', 'dob': '', 'subjects': [], 'qualification': ''})
+        prompt_pdf = ("Extract from this Nigerian %s document text. Return ONLY JSON: "
+            "{\"name\": full name or '', \"dob\": YYYY-MM-DD or '', "
+            "\"subjects\": [{\"name\": subject, \"grade\": grade}], "
+            "\"qualification\": degree/diploma and class or ''}. Text:\n" % kind) + text
+        try:
+            r = requests.post('https://api.openai.com/v1/chat/completions',
+                headers={'Authorization': 'Bearer ' + key},
+                json={'model': os.environ.get('OPENAI_MODEL', 'gpt-4o-mini'),
+                      'messages': [{'role': 'user', 'content': prompt_pdf}],
+                      'response_format': {'type': 'json_object'}}, timeout=60)
+            return jsonify(json.loads(r.json()['choices'][0]['message']['content']))
+        except Exception:
+            return jsonify({'name': '', 'dob': '', 'subjects': [], 'qualification': ''})
     prompt = ("Read this Nigerian %s document image. Return ONLY JSON: "
               "{\"name\": full name as written or '', \"dob\": date of birth YYYY-MM-DD or '', "
               "\"subjects\": [{\"name\": subject, \"grade\": grade like C6}], "

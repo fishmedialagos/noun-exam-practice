@@ -18,7 +18,7 @@ function progForEntry(x){const lv=ENTRY_LEVELS[entry]||[];if(!(x.levels||[]).som
 function renderProgs(){$('progs').innerHTML=DATA.filter(progForEntry).map(x=>`<option value="${x.programme}">`).join('')}
 const $=id=>document.getElementById(id);
 function renderEntries(){$('entries').innerHTML=Object.keys(ENTRIES).map(e=>`<button class="chip ${e===entry?'on':''}" onclick="entry='${e}';docs={};$('prog').value='';$('doccheck').innerHTML='';renderEntries();renderUp();renderProgs()">${e}</button>`).join('')}
-function renderUp(){$('uploads').innerHTML=ENTRIES[entry].map((d,i)=>`<label>${d}<small id="s${i}">Tap to upload</small><input type="file" accept="image/*" multiple onchange="readDoc(ENTRIES[entry][${i}],this,${i})"></label>`).join('')}
+function renderUp(){$('uploads').innerHTML=ENTRIES[entry].map((d,i)=>`<label ondragover="event.preventDefault();this.style.borderColor='#0a8a4b'" ondragleave="this.style.borderColor=''" ondrop="event.preventDefault();const inp=this.querySelector('input');inp.files=event.dataTransfer.files;readDoc(ENTRIES[entry][${i}],inp,${i})">${d} <span onclick="event.preventDefault();event.stopPropagation();delete docs[ENTRIES[entry][${i}]];document.getElementById('s${i}').textContent='Tap to upload';checkDocs()" title="Remove" style="float:right;color:#b00020;font-weight:800;cursor:pointer">✕</span><small id="s${i}">Tap or drag & drop</small><input type="file" accept="image/*,.pdf" multiple onchange="readDoc(ENTRIES[entry][${i}],this,${i})"></label>`).join('')}
 async function readDoc(kind,input,i){$('s'+i).textContent='Reading…';let readOk=0;const fresh=[];for(const f of input.files){const fd=new FormData();fd.append('file',f);fd.append('kind',kind);
 try{const r=await fetch('/eligibility/read',{method:'POST',body:fd});const j=await r.json();if(j&&(j.name||j.dob||j.qualification||(j.subjects&&j.subjects.length))){readOk++;fresh.push(j)}}catch(e){}}
 if(kind.includes('Level')){const seen=new Set((docs[kind]||[]).map(d=>JSON.stringify([d.name,d.dob,d.subjects])));docs[kind]=[...(docs[kind]||[]),...fresh.filter(d=>!seen.has(JSON.stringify([d.name,d.dob,d.subjects])))].map((d,idx)=>({...d,label:`O'Level ${idx+1}`}))}else docs[kind]=fresh.map(d=>({...d,label:kind}));$('s'+i).textContent=readOk?'✅ Read: '+[...input.files].map(f=>f.name).join(', '):'⚠️ Could not read — upload a clear photo/screenshot';checkDocs()}
@@ -95,8 +95,8 @@ const issues=docIssues();const hardFail=discRejected||qualRejected;const clean=r
 (r.missing.length?`<p>Missing credit in: <b>${r.missing.join(', ')}</b></p>`:'')+
 (!r.enough?`<p>Credits found: ${(r.credits||[]).length}, minimum required: ${p.min_subjects||5}</p>`:'')+
 `<p>${(r.credits||[]).map(([k,g])=>k+' '+g).join(' · ')}</p>`+
-((!r.ok||discRejected)?(()=>{const sug=DATA.filter(x=>x!==p&&progForEntry(x)&&evalProg(x,subs).ok&&(!qualDocs.length||entry==='100 Level'||entry==='Nursing'||qualDocs.some(d=>{const acc=acceptedFor(x.programme,suffixFor(d));return !!acc&&acc.length>0&&discMatch(d.qualification,acc)}))).slice(0,20);
-return sug.length?`<p><b>Programmes you qualify for:</b><br>${sug.map(x=>x.programme).join('<br>')}</p>`:''})():''))+
+(()=>{const sug=DATA.filter(x=>x!==p&&progForEntry(x)&&evalProg(x,subs).ok&&(!qualDocs.length||entry==='100 Level'||entry==='Nursing'||qualDocs.some(d=>{const acc=acceptedFor(x.programme,suffixFor(d));return !!acc&&acc.length>0&&discMatch(d.qualification,acc)}))).slice(0,20);
+return sug.length?`<p><b>Programmes you qualify for:</b><br>${sug.map(x=>x.programme).join('<br>')}</p>`:''})()+
 (notUploaded.length?`<p class="warn">Documents not uploaded yet: ${notUploaded.join(', ')}</p>`:'')+
 `<a href="https://wa.me/2348109213232?text=Hello%2C%20I%20need%20guidance%20on%20my%20NOUN%20eligibility" target="_blank" rel="noopener" style="display:inline-block;background:#25D366;color:#fff;border-radius:12px;padding:14px 28px;font-weight:800;text-decoration:none">💬 Contact Course Counsellor</a>`};
 renderEntries();renderUp();
