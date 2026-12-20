@@ -98,6 +98,6 @@ const issues=docIssues();const hardFail=discRejected||qualRejected;const clean=r
 (()=>{const sug=DATA.filter(x=>x!==p&&progForEntry(x)&&evalProg(x,subs).ok&&(!qualDocs.length||entry==='100 Level'||entry==='Nursing'||qualDocs.some(d=>{const acc=acceptedFor(x.programme,suffixFor(d));return !!acc&&acc.length>0&&discMatch(d.qualification,acc)}))).slice(0,20);
 return sug.length?`<p><b>Programmes you qualify for:</b><br>${sug.map(x=>x.programme).join('<br>')}</p>`:''})()+
 (notUploaded.length?`<p class="warn">Documents not uploaded yet: ${notUploaded.join(', ')}</p>`:'')+
-`<a href="https://wa.me/2348109213232?text=Hello%2C%20I%20need%20guidance%20on%20my%20NOUN%20eligibility" target="_blank" rel="noopener" style="display:inline-block;background:#25D366;color:#fff;border-radius:12px;padding:14px 28px;font-weight:800;text-decoration:none">💬 Contact Course Counsellor</a>`};
+`<a href="https://wa.me/2348109213232?text=Hello%2C%20I%20need%20guidance%20on%20my%20NOUN%20eligibility" target="_blank" rel="noopener" style="display:inline-block;background:#25D366;color:#fff;border-radius:12px;padding:14px 28px;font-weight:800;text-decoration:none">💬 Contact Course Counsellor</a>`)};
 renderEntries();renderUp();
 </script>{% endblock %}
