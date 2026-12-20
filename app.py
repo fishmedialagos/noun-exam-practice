@@ -994,12 +994,18 @@ def eligibility_read():
         return jsonify({'error': 'file too large'}), 400
     key = os.environ.get('OPENAI_API_KEY')
     if not key:
-        return jsonify({'name': '', 'dob': '', 'subjects': []})
+        return jsonify({'name': '', 'dob': '', 'subjects': [], 'qualification': ''})
     mime = f.mimetype or 'image/jpeg'
     prompt = ("Read this Nigerian %s document image. Return ONLY JSON: "
               "{\"name\": full name as written or '', \"dob\": date of birth YYYY-MM-DD or '', "
-              "\"subjects\": [{\"name\": subject, \"grade\": grade like C6}]}. "
-              "Subjects only for O'level results, else empty list. Do not guess unreadable text. For NIN slip/card: name = Surname (top) + Given Names (below). For birth certificate: name = Full Name field only, not parents." % kind)
+              "\"subjects\": [{\"name\": subject, \"grade\": grade like C6}], "
+              "\"qualification\": qualification as written or ''}. "
+              "Subjects only for O'level results, else empty list. "
+              "Qualification only for certificates/results (OND, HND, BSc/first degree, PGD, professional certificate, licence): "
+              "write award + discipline + class/grade exactly as shown, e.g. 'HND Mass Communication Lower Credit', "
+              "'BSc Economics Second Class (Lower Division)', 'OND Business Administration Upper Credit', "
+              "'Registered Nurse', 'Registered Midwife', 'NMCN licence'. Else ''. "
+              "Do not guess unreadable text. For NIN slip/card: name = Surname (top) + Given Names (below). For birth certificate: name = Full Name field only, not parents." % kind)
     try:
         r = requests.post('https://api.openai.com/v1/chat/completions',
             headers={'Authorization': 'Bearer ' + key},
@@ -1009,9 +1015,11 @@ def eligibility_read():
                       {'type': 'image_url', 'image_url': {'url': 'data:%s;base64,%s' % (mime, base64.b64encode(data).decode())}}]}],
                   'response_format': {'type': 'json_object'}},
             timeout=60)
-        return jsonify(json.loads(r.json()['choices'][0]['message']['content']))
+        out = json.loads(r.json()['choices'][0]['message']['content'])
+        out.setdefault('qualification', '')
+        return jsonify(out)
     except Exception:
-        return jsonify({'name': '', 'dob': '', 'subjects': []})
+        return jsonify({'name': '', 'dob': '', 'subjects': [], 'qualification': ''})
 
 @app.route('/about')
 def about_page():
