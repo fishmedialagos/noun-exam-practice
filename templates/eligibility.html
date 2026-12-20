@@ -3,15 +3,16 @@
 <div class="el-wrap"><div class="el-hero"><b>🐟 MyLectureTime</b><h1>Am I Qualified?</h1><p>Upload documents, choose programme, verify instantly.</p></div>
 <div class="el-card"><b>Entry type</b><div id="entries" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"></div></div>
 <div class="el-grid"><div class="el-card"><b>1. Upload documents</b><div class="up" id="uploads" style="margin-top:12px"></div>
-<p style="color:#6b7280;font-size:13px">Documents are read only for this check and are not saved on MyLectureTime.</p><div id="doccheck" style="margin-top:12px"></div>
+<p style="color:#6b7280;font-size:13px">Documents are read only for this check and are not saved on MyLectureTime.</p><p style="color:#6b7280;font-size:13px">Use a clear photo or text PDF, one document per box (two O'Level sittings go in the O'Level box).</p><div id="doccheck" style="margin-top:12px"></div>
 <b style="display:block;margin-top:16px">2. Programme you want</b>
 <input id="prog" list="progs" placeholder="Search programme e.g. BSc Computer Science" style="width:100%;padding:14px;border:1px solid #ccc;border-radius:10px;margin:10px 0;box-sizing:border-box"><datalist id="progs"></datalist>
+<p style="color:#6b7280;font-size:13px">Guidance only, based on NOUN's published requirements and the documents you provide. NOUN makes the final admission decision. This check does not verify that documents are genuine.</p>
 <button id="verify" style="width:100%;background:#0a8a4b;color:#fff;border:0;border-radius:12px;padding:14px;font-weight:800;cursor:pointer">VERIFY</button>
 <p id="status"></p></div>
 <div><div class="el-card" id="result" style="text-align:center"><h2>Your result will show here</h2><p>Eligible or not, with reasons.</p>
 <a href="https://wa.me/2348109213232?text=Hello%2C%20I%20need%20guidance%20on%20my%20NOUN%20eligibility" target="_blank" rel="noopener" style="display:inline-block;background:#25D366;color:#fff;border-radius:12px;padding:14px 28px;font-weight:800;text-decoration:none">💬 Contact Course Counsellor</a></div></div></div></div>
 <script>
-const ENTRIES={'100 Level':['O\'Level Result','NIN Slip','Birth Certificate'],'Direct Entry 200':['O\'Level Result','OND Result','NIN Slip','Birth Certificate'],'Conversion 300':['O\'Level Result','HND Certificate','NIN Slip','Birth Certificate'],'PGD':['O\'Level Result','BSc Certificate (for PGD)','HND Certificate (for PGD)','NYSC Certificate','NIN Slip','Birth Certificate'],'MSc':['O\'Level Result','BSc Certificate','NYSC Certificate','NIN Slip','Birth Certificate'],'Nursing':['O\'Level Result','Professional Certificate','Licence','Birth Certificate','NIN Slip']};
+const ENTRIES={'100 Level':['O\'Level Result','NIN Slip','Birth Certificate'],'Direct Entry 200':['O\'Level Result','OND Result','NIN Slip','Birth Certificate'],'Conversion 300':['O\'Level Result','HND Certificate','NIN Slip','Birth Certificate'],'PGD':['O\'Level Result','BSc Certificate (for PGD)','HND Certificate (for PGD)','NYSC Certificate (if available / may be asked at screening)','NIN Slip','Birth Certificate'],'MSc':['O\'Level Result','BSc Certificate','NYSC Certificate (if available / may be asked at screening)','NIN Slip','Birth Certificate'],'Nursing':['O\'Level Result','Professional Certificate','Licence','Birth Certificate','NIN Slip']};
 let entry='100 Level',docs={},DATA=[];
 const ENTRY_LEVELS={'100 Level':[100],'Direct Entry 200':[200],'Conversion 300':[300],'PGD':[700],'MSc':[800],'Nursing':[200,300]};
 function progForEntry(x){const lv=ENTRY_LEVELS[entry]||[];if(!(x.levels||[]).some(l=>lv.includes(l)))return false;if(entry==='Nursing')return /nurs/i.test(x.programme);if(entry==='MSc'&&/^mphil/i.test(x.programme))return false;return true}
@@ -60,7 +61,7 @@ else if(entry==='MSc'&&qualDocs.length&&/third class|pass degree/i.test(qualDocs
 else if(entry==='PGD'&&qualDocs.length&&/hnd[^a-z]*pass|pass[^a-z]*hnd|pass degree|degree[^a-z]*pass/i.test(qualDocs.map(d=>d.qualification||'').join(' ')))qualIssue='PGD requires HND minimum Lower Credit or first degree minimum Third Class.';
 else if(entry==='Direct Entry 200'&&qualDocs.length&&/\bpass\b/i.test(qualDocs.map(d=>d.qualification||'').join(' ')))qualIssue='Direct Entry 200 requires OND/ND minimum Lower Credit in most programmes (Upper Credit in some) — certificate shows Pass.';
 else if(entry==='Conversion 300'&&qualDocs.length&&/\bpass\b/i.test(qualDocs.map(d=>d.qualification||'').join(' ')))qualIssue='Conversion 300 requires HND minimum Lower Credit in most programmes (Upper Credit in some) — certificate shows Pass.';
-let notUploaded=ENTRIES[entry].filter(d=>!docs[d]||!docs[d].length);
+let notUploaded=ENTRIES[entry].filter(d=>!d.includes('NYSC')&&(!docs[d]||!docs[d].length)); // NYSC optional here; may be asked at screening
 if(entry==='PGD'&&(docs['BSc Certificate (for PGD)']?.length||docs['HND Certificate (for PGD)']?.length))
  notUploaded=notUploaded.filter(d=>!d.includes('(for PGD)')); // either BSc OR HND, not both
 // Discipline relevance across ALL entry types (NOUN checker accepted-discipline lists)
