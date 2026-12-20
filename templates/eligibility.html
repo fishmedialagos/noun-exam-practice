@@ -72,7 +72,11 @@ const normQ=q=>' '+((q||'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z ]
 function acceptedFor(prog,suffix){const keys=Object.keys(DISC);
  const k=keys.find(x=>x.toLowerCase()===prog.toLowerCase()+' '+suffix)||keys.find(x=>x.toLowerCase()===prog.toLowerCase());
  return k?DISC[k]:null}
-function discMatch(q,accepted){const nq=normQ(q);return (accepted||[]).some(a=>nq.includes(normQ(a)))}
+const DISC_SYN={'office technology and management':['secretarial duties/studies','office practice'],'office technology & management':['secretarial duties/studies','office practice'],'secretarial administration':['secretarial duties/studies','office practice'],'business admin':['business administration'],'banking & finance':['banking and finance'],'computer science education':['computer science'],'science laboratory technology':['science laboratory technology'],'mass communication':['mass communication','journalism'],'public admin':['public administration']};
+function discMatch(q,accepted){const nq=normQ(q);const acc=(accepted||[]).map(normQ);
+ if(acc.some(a=>nq.includes(a)))return true;
+ for(const k in DISC_SYN){if(nq.includes(normQ(k))&&DISC_SYN[k].some(v=>acc.includes(normQ(v))))return true}
+ return false}
 function suffixFor(d){if(entry==='PGD')return /HND/.test(d.k)?'(hnd)':'(first degree)';
  if(entry==='MSc')return '(first degree)';
  if(entry==='Direct Entry 200')return '(direct entry 200)';
