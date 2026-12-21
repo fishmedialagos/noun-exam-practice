@@ -2417,7 +2417,7 @@ def _prebuild_picked_mocks(codes, user_id):
     todo = []
     for code in codes or []:
         code = (code or '').strip().upper()
-        if code and code not in _PREBUILDING and exam_mode_for_course(code) not in ('theory', 'gst302'):
+        if code and code not in _PREBUILDING:
             _PREBUILDING.add(code)
             todo.append(code)
     if not todo:
@@ -2426,9 +2426,16 @@ def _prebuild_picked_mocks(codes, user_id):
         with app.app_context():
             for code in todo:
                 try:
-                    exam, _ = _get_or_create_course_mock_exam(code, user_id)
-                    app.logger.info('Prebuild %s: %s', code,
-                                    exam.questions.count() if exam else 'failed')
+                    if exam_mode_for_course(code) in ('theory', 'gst302'):
+                        # POP rule: theory paper also builds underground as
+                        # soon as the course is added, ready before Start.
+                        questions, err = _ensure_theory_paper(code)
+                        app.logger.info('Prebuild theory %s: %s', code,
+                                        'ready' if questions else err)
+                    else:
+                        exam, _ = _get_or_create_course_mock_exam(code, user_id)
+                        app.logger.info('Prebuild %s: %s', code,
+                                        exam.questions.count() if exam else 'failed')
                 except Exception:
                     app.logger.exception('Prebuild failed for %s', code)
                 finally:
@@ -2529,6 +2536,91 @@ def _theory_material_text(code):
         return c_title, ''
     return c_title, '\n'.join(pages)
 
+
+_THEORY_BUILD_LOCKS = {}
+_THEORY_BUILD_LOCKS_GUARD = None
+
+def _theory_paper_path(code):
+    safe = re.sub(r'[^A-Z0-9_-]', '', (code or '').strip().upper())
+    return os.path.join(app.instance_path, 'theory_papers', f'{safe}.json')
+
+def _valid_theory_questions(questions):
+    if not isinstance(questions, list) or len(questions) != 4:
+        return False
+    seen = set()
+    for q in questions:
+        if not isinstance(q, dict):
+            return False
+        try:
+            number = int(q.get('number')); marks = int(q.get('marks'))
+        except (TypeError, ValueError):
+            return False
+        if number not in (1, 2, 3, 4) or number in seen:
+            return False
+        if marks != (30 if number == 1 else 20):
+            return False
+        if not [x for x in (q.get('parts') or []) if str(x).strip()]:
+            return False
+        seen.add(number)
+    return seen == {1, 2, 3, 4}
+
+def _load_theory_paper(code):
+    try:
+        with open(_theory_paper_path(code), encoding='utf-8') as f:
+            questions = (json.load(f) or {}).get('questions')
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    return questions if _valid_theory_questions(questions) else None
+
+def _ensure_theory_paper(code):
+    """Return (questions, error). Paper is built once per course and kept
+    server-side (private instance folder), so adding a course prebuilds it
+    underground and every student opens a ready paper. The marking scheme
+    never goes in the session cookie or to the browser before submit."""
+    import threading
+    global _THEORY_BUILD_LOCKS_GUARD
+    code = (code or '').strip().upper()
+    cached = _load_theory_paper(code)
+    if cached:
+        return cached, None
+    if _THEORY_BUILD_LOCKS_GUARD is None:
+        _THEORY_BUILD_LOCKS_GUARD = threading.Lock()
+    with _THEORY_BUILD_LOCKS_GUARD:
+        lock = _THEORY_BUILD_LOCKS.setdefault(code, threading.Lock())
+    with lock:
+        cached = _load_theory_paper(code)  # another thread may have built it
+        if cached:
+            return cached, None
+        title, text = _theory_material_text(code)
+        if len(text.strip()) < 500:
+            return None, 'Course material text could not be read, so no theory paper was generated. Please try again later.'
+        prompt = (
+            f"Set a NOUN pen-on-paper theory examination paper for {code} {title or ''} "
+            "using ONLY the course material excerpt below. Follow this exact format: "
+            "Question 1 compulsory, 30 marks, with sub-questions (a),(b),(c),(d); "
+            "Questions 2, 3 and 4, 20 marks each, each with sub-questions (a),(b),(c). "
+            "Student answers Q1 and any 2 of Q2-Q4 in 2 hours. Questions must test "
+            "understanding/application like real NOUN POP papers, not copy headings. "
+            "Return ONLY JSON: {\"questions\":[{\"number\":1,\"marks\":30,"
+            "\"parts\":[\"(a) ...\",\"(b) ...\"],\"model_points\":[\"point\",...]}, ... 4 questions]}. "
+            "model_points are the marking-scheme points from the material for each question.\n\n"
+            "COURSE MATERIAL:\n" + text[:60000])
+        data, err = _theory_ai_call([{'role': 'user', 'content': prompt}])
+        questions = (data or {}).get('questions') or []
+        if err or not _valid_theory_questions(questions):
+            return None, err or 'Could not generate a complete theory paper. Please try again.'
+        questions = sorted(questions, key=lambda q: int(q['number']))
+        try:
+            path = _theory_paper_path(code)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = path + '.tmp'
+            with open(tmp, 'w', encoding='utf-8') as f:
+                json.dump({'course_code': code, 'questions': questions}, f)
+            os.replace(tmp, path)
+        except OSError:
+            app.logger.exception('Could not cache theory paper %s', code)
+        return questions, None
+
 @app.route('/materials/<course_code>/theory')
 @login_required
 def theory_practice(course_code):
@@ -2547,38 +2639,22 @@ def theory_generate(course_code):
     code = (course_code or '').strip().upper()
     if exam_mode_for_course(code) not in ('theory', 'gst302'):
         return jsonify({'error': 'This course uses e-exam MCQ practice.'}), 400
-    title, text = _theory_material_text(code)
-    if len(text.strip()) < 500:
-        return jsonify({'error': 'Course material text could not be read, so no theory paper was generated. Please try again later.'}), 503
-    prompt = (
-        f"Set a NOUN pen-on-paper theory examination paper for {code} {title or ''} "
-        "using ONLY the course material excerpt below. Follow this exact format: "
-        "Question 1 compulsory, 30 marks, with sub-questions (a),(b),(c),(d); "
-        "Questions 2, 3 and 4, 20 marks each, each with sub-questions (a),(b),(c). "
-        "Student answers Q1 and any 2 of Q2-Q4 in 2 hours. Questions must test "
-        "understanding/application like real NOUN POP papers, not copy headings. "
-        "Return ONLY JSON: {\"questions\":[{\"number\":1,\"marks\":30,"
-        "\"parts\":[\"(a) ...\",\"(b) ...\"],\"model_points\":[\"point\",...]}, ... 4 questions]}. "
-        "model_points are the marking-scheme points from the material for each question.\n\n"
-        "COURSE MATERIAL:\n" + text[:60000])
-    data, err = _theory_ai_call([{'role': 'user', 'content': prompt}])
-    questions = (data or {}).get('questions') or []
-    if err or len(questions) != 4:
+    questions, err = _ensure_theory_paper(code)
+    if err or not questions:
         return jsonify({'error': err or 'Could not generate a complete theory paper. Please try again.'}), 503
-    # Keep marking scheme server-side in session; send questions only.
-    session[f'theory_{code}'] = questions
     public = [{'number': q.get('number'), 'marks': q.get('marks'),
                'parts': q.get('parts') or []} for q in questions]
     return jsonify({'questions': public, 'duration_minutes': 120,
                     'instruction': 'Answer compulsory Question 1 (30 marks) and any 2 questions (20 marks each). Time allowed: 2 hours.'})
 
+
 @app.route('/materials/<course_code>/theory/mark', methods=['POST'])
 @login_required
 def theory_mark(course_code):
     code = (course_code or '').strip().upper()
-    questions = session.get(f'theory_{code}')
+    questions = _load_theory_paper(code)
     if not questions:
-        return jsonify({'error': 'Generate the theory paper first.'}), 400
+        return jsonify({'error': 'Start the theory paper first.'}), 400
     answers = (request.get_json(silent=True) or {}).get('answers') or {}
     # answers: {"1": "...", "2": "...", "4": "..."} Q1 + exactly 2 others
     chosen = sorted(int(k) for k in answers if str(k).isdigit() and str(answers[k]).strip())
@@ -2603,6 +2679,17 @@ def theory_mark(course_code):
     data, err = _theory_ai_call([{'role': 'user', 'content': prompt}])
     if err or not (data or {}).get('results'):
         return jsonify({'error': err or 'Marking failed. Please try again.'}), 503
+    # Review after all: model points for the question not answered too.
+    answered = {int(r.get('number')) for r in data['results']
+                if str(r.get('number', '')).isdigit()}
+    for q in questions:
+        if int(q.get('number')) not in answered:
+            data['results'].append({
+                'number': q.get('number'), 'score': 0, 'marks': q.get('marks'),
+                'not_answered': True,
+                'feedback': 'Not answered — model points for your review.',
+                'model_points': q.get('model_points') or []})
+    data['results'].sort(key=lambda r: int(r.get('number') or 0))
     return jsonify(data)
 
 
@@ -3888,6 +3975,11 @@ def exam_list():
         for c in StudyCourse.query.filter_by(user_id=current_user.id).all():
             if exam_mode_for_course(c.course_code) in ('theory', 'gst302'):
                 theory_courses.append(c)
+        if theory_courses:
+            # Already-added courses: build any missing theory paper
+            # underground now, so Start opens a ready paper.
+            _prebuild_picked_mocks([c.course_code for c in theory_courses],
+                                   current_user.id)
     return render_template('student/exam_list.html', exams=exams, faculties=faculties,
                            theory_courses=theory_courses,
                            selected_faculty=faculty, search=search)

@@ -24,7 +24,7 @@
     <a href="{{ url_for('launch_course_mock_exam', course_code=course_code) }}?mcq=1">MCQ Practice (40% e-exam)</a>.</p>
     {% endif %}
     <p><b>INSTRUCTION:</b> Answer Compulsory Question 1 (30 marks) and any 2 questions (20 marks each).</p>
-    <button id="tpGen" class="btn btn-success fw-bold px-4 py-2">Start Theory Practice</button>
+    <button id="tpGen" class="btn btn-success fw-bold px-4 py-2" style="display:none">Start Theory Practice</button>
     <p id="tpStatus" class="text-muted mt-2"></p>
   </div>
   <div id="tpQuestions"></div>
@@ -50,9 +50,14 @@ async function tpStart(){
    `<div class="tp-q"><h3>Question ${q.number} (${q.marks} marks)${q.number===1?' — Compulsory':
      ' <label style="font-size:14px"><input type="checkbox" class="tpPick" value="'+q.number+'"> Answer this question</label>'}</h3>`+
    q.parts.map(p=>`<p>${esc(p)}</p>`).join('')+
-   `<textarea id="ans${q.number}" onpaste="return false" ondrop="return false" placeholder="Write your answer like exam hall… (paste disabled)"></textarea></div>`).join('');
+   `<textarea id="ans${q.number}" onpaste="return false" ondrop="return false" oncontextmenu="return false" autocomplete="off" placeholder="Write your answer like exam hall… (paste disabled, type it yourself)"></textarea></div>`).join('');
   document.getElementById('tpMark').style.display='block';
- }catch(e){st.textContent='⚠️ '+e.message}}
+  document.querySelectorAll('#tpQuestions textarea').forEach(t=>{
+   ['paste','drop','dragover'].forEach(ev=>t.addEventListener(ev,e=>e.preventDefault()));
+   t.addEventListener('beforeinput',e=>{if(e.inputType==='insertFromPaste'||e.inputType==='insertFromDrop')e.preventDefault()});
+  });
+ }catch(e){st.textContent='⚠️ '+e.message;
+  const b=document.getElementById('tpGen');b.textContent='Try Again';b.style.display='inline-block'}}
 document.getElementById('tpGen').onclick=tpStart;tpStart();
 document.getElementById('tpMark').onclick=async()=>{
  const picks=[...document.querySelectorAll('.tpPick:checked')].map(x=>x.value);
@@ -67,7 +72,7 @@ document.getElementById('tpMark').onclick=async()=>{
   clearInterval(timer);
   document.getElementById('tpResult').innerHTML=
    `<div class="tp-mark"><h3>🐟 Mr Fish Marking: ${j.total}/${j.total_marks}</h3><p>${esc(j.overall)}</p></div>`+
-   j.results.map(x=>`<div class="tp-mark"><b>Question ${x.number}: ${x.score}/${x.marks}</b>
+   j.results.map(x=>`<div class="tp-mark"><b>Question ${x.number}: ${x.not_answered?'Not answered':x.score+'/'+x.marks}</b>
      <p>${esc(x.feedback)}</p><p><b>Model points:</b><br>${(x.model_points||[]).map(esc).join('<br>')}</p></div>`).join('');
  }catch(e){alert('⚠️ '+e.message)}
  btn.disabled=false;btn.textContent='Submit for Mr Fish Marking 🐟'};
