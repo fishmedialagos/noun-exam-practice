@@ -49,7 +49,7 @@ def _api_settings():
     if provider == "openai":
         key = os.environ.get("OPENAI_API_KEY")
         return ("https://api.openai.com/v1/chat/completions", key,
-                os.environ.get("OPENAI_MODEL", "gpt-4o-mini")) if key else None
+                os.environ.get("OPENAI_MODEL", "gpt-6-luna")) if key else None
     if provider == "groq":
         key = os.environ.get("GROQ_API_KEY")
         return ("https://api.groq.com/openai/v1/chat/completions", key,
@@ -57,7 +57,7 @@ def _api_settings():
 
     if os.environ.get("OPENAI_API_KEY"):
         return ("https://api.openai.com/v1/chat/completions", os.environ["OPENAI_API_KEY"],
-                os.environ.get("OPENAI_MODEL", "gpt-4o-mini"))
+                os.environ.get("OPENAI_MODEL", "gpt-6-luna"))
     if os.environ.get("GROQ_API_KEY"):
         return ("https://api.groq.com/openai/v1/chat/completions", os.environ["GROQ_API_KEY"],
                 os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile"))
