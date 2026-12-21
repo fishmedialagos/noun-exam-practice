@@ -838,7 +838,7 @@ def _ai_lecturer_call(messages, max_tokens=3500, temperature=0.35):
     if not key:
         return None, 'AI is not configured on this service. Please contact the administrator.'
     import requests as http_requests
-    model = os.environ.get('OPENAI_MODEL', 'gpt-4o-mini')
+    model = os.environ.get('OPENAI_MODEL', 'gpt-6-luna')
     try:
         resp = http_requests.post('https://api.openai.com/v1/chat/completions',
             headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'},
@@ -1041,7 +1041,7 @@ def eligibility_read():
         try:
             r = requests.post('https://api.openai.com/v1/chat/completions',
                 headers={'Authorization': 'Bearer ' + key},
-                json={'model': os.environ.get('OPENAI_MODEL', 'gpt-4o-mini'),
+                json={'model': os.environ.get('OPENAI_MODEL', 'gpt-6-luna'),
                       'messages': [{'role': 'user', 'content': prompt_pdf}],
                       'response_format': {'type': 'json_object'}}, timeout=60)
             return jsonify(json.loads(r.json()['choices'][0]['message']['content']))
@@ -1060,7 +1060,7 @@ def eligibility_read():
     try:
         r = requests.post('https://api.openai.com/v1/chat/completions',
             headers={'Authorization': 'Bearer ' + key},
-            json={'model': os.environ.get('OPENAI_MODEL', 'gpt-4o-mini'),
+            json={'model': os.environ.get('OPENAI_MODEL', 'gpt-6-luna'),
                   'messages': [{'role': 'user', 'content': [
                       {'type': 'text', 'text': prompt},
                       {'type': 'image_url', 'image_url': {'url': 'data:%s;base64,%s' % (mime, base64.b64encode(data).decode())}}]}],
@@ -2044,7 +2044,7 @@ def _ai_summarize_content(text, course_code, section_type='unit', label='', titl
             }
         else:
             url = 'https://api.openai.com/v1/chat/completions'
-            model = os.environ.get('OPENAI_MODEL', 'gpt-4o-mini')
+            model = os.environ.get('OPENAI_MODEL', 'gpt-6-luna')
             headers = {'Authorization': f'Bearer {api_key}', 'Content-Type': 'application/json'}
             payload = {
                 'model': model,
@@ -2574,7 +2574,7 @@ def _theory_ai_call(messages, max_tokens=3000):
     url = ('https://api.groq.com/openai/v1/chat/completions' if use_groq
            else 'https://api.openai.com/v1/chat/completions')
     model = (os.environ.get('GROQ_MODEL', 'llama-3.3-70b-versatile') if use_groq
-             else os.environ.get('OPENAI_MODEL', 'gpt-4o-mini'))
+             else os.environ.get('OPENAI_MODEL', 'gpt-6-luna'))
     try:
         resp = requests.post(url, headers={'Authorization': f'Bearer {api_key}'},
                              json={'model': model, 'messages': messages,
@@ -3517,7 +3517,7 @@ def _generate_unit_tutor_reply(course, unit, conversation):
             model = os.environ.get('GROQ_MODEL', 'llama-3.3-70b-versatile')
         else:
             url = 'https://api.openai.com/v1/chat/completions'
-            model = os.environ.get('OPENAI_MODEL', 'gpt-4o-mini')
+            model = os.environ.get('OPENAI_MODEL', 'gpt-6-luna')
         response = http_requests.post(
             url,
             headers={'Authorization': f'Bearer {api_key}', 'Content-Type': 'application/json'},
@@ -3809,7 +3809,7 @@ def _generate_unit_flashcard_content(course, unit, count=10):
         model = os.environ.get('GROQ_MODEL', 'llama-3.3-70b-versatile')
     else:
         api_url = 'https://api.openai.com/v1/chat/completions'
-        model = os.environ.get('OPENAI_MODEL', 'gpt-4o-mini')
+        model = os.environ.get('OPENAI_MODEL', 'gpt-6-luna')
 
     system_prompt = (
         'You create accurate university study flashcards. Use only the supplied course-unit text as the factual source. '
@@ -5230,7 +5230,7 @@ def admin_learning_content_studio():
             import requests as http_requests
             use_groq = bool(os.environ.get('GROQ_API_KEY'))
             api_url = 'https://api.groq.com/openai/v1/chat/completions' if use_groq else 'https://api.openai.com/v1/chat/completions'
-            model = os.environ.get('GROQ_MODEL', 'llama-3.3-70b-versatile') if use_groq else os.environ.get('OPENAI_MODEL', 'gpt-4o-mini')
+            model = os.environ.get('GROQ_MODEL', 'llama-3.3-70b-versatile') if use_groq else os.environ.get('OPENAI_MODEL', 'gpt-6-luna')
             response = http_requests.post(api_url, headers={'Authorization': f'Bearer {api_key}', 'Content-Type': 'application/json'},
                 json={'model': model, 'messages':[{'role':'system','content':'You are a careful university instructional designer. Treat the supplied course material as the only factual source. Return valid JSON only.'},{'role':'user','content':prompt}], 'temperature':0.2, 'max_tokens':6500, 'response_format':{'type':'json_object'}}, timeout=(8,60))
             if response.status_code != 200:
