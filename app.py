@@ -2603,11 +2603,6 @@ def theory_mark(course_code):
     data, err = _theory_ai_call([{'role': 'user', 'content': prompt}])
     if err or not (data or {}).get('results'):
         return jsonify({'error': err or 'Marking failed. Please try again.'}), 503
-    data['review_all'] = [{'number': q.get('number'), 'marks': q.get('marks'),
-                           'parts': q.get('parts') or [],
-                           'model_points': q.get('model_points') or [],
-                           'answered': q.get('number') in chosen}
-                          for q in questions]
     return jsonify(data)
 
 
@@ -3888,7 +3883,13 @@ def exam_list():
     ).distinct().all()
     faculties = [f[0] for f in faculties if f[0]]
     
+    theory_courses = []
+    if not current_user.is_teacher():
+        for c in StudyCourse.query.filter_by(user_id=current_user.id).all():
+            if exam_mode_for_course(c.course_code) in ('theory', 'gst302'):
+                theory_courses.append(c)
     return render_template('student/exam_list.html', exams=exams, faculties=faculties,
+                           theory_courses=theory_courses,
                            selected_faculty=faculty, search=search)
 
 
@@ -3914,8 +3915,6 @@ def exam_detail(exam_id):
 @login_required
 def exam_instructions(exam_id):
     exam = Exam.query.get_or_404(exam_id)
-    if not current_user.is_teacher() and exam_mode_for_course(exam.course_code) == 'theory':
-        return redirect(url_for('theory_practice', course_code=exam.course_code))
     if not exam.is_published and not current_user.is_teacher():
         flash('This exam is not available.', 'warning')
         return redirect(url_for('exam_list'))
@@ -3929,8 +3928,6 @@ def exam_instructions(exam_id):
 @login_required
 def start_exam(exam_id):
     exam = Exam.query.get_or_404(exam_id)
-    if not current_user.is_teacher() and exam_mode_for_course(exam.course_code) == 'theory':
-        return redirect(url_for('theory_practice', course_code=exam.course_code))
     
     if not exam.is_published and not current_user.is_teacher():
         flash('This exam is not available.', 'warning')
@@ -3964,8 +3961,6 @@ def start_exam(exam_id):
 @login_required
 def take_exam(exam_id):
     exam = Exam.query.get_or_404(exam_id)
-    if not current_user.is_teacher() and exam_mode_for_course(exam.course_code) == 'theory':
-        return redirect(url_for('theory_practice', course_code=exam.course_code))
     
     # Check if exam was started
     exam_start = session.get('exam_start')

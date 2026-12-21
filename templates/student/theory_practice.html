@@ -24,7 +24,7 @@
     <a href="{{ url_for('launch_course_mock_exam', course_code=course_code) }}?mcq=1">MCQ Practice (40% e-exam)</a>.</p>
     {% endif %}
     <p><b>INSTRUCTION:</b> Answer Compulsory Question 1 (30 marks) and any 2 questions (20 marks each).</p>
-    <button id="tpGen" class="btn btn-success fw-bold px-4 py-2">Generate Theory Paper</button>
+    <button id="tpGen" class="btn btn-success fw-bold px-4 py-2">Start Theory Practice</button>
     <p id="tpStatus" class="text-muted mt-2"></p>
   </div>
   <div id="tpQuestions"></div>
@@ -41,7 +41,7 @@ function startTimer(){clearInterval(timer);secondsLeft=7200;
  timer=setInterval(()=>{secondsLeft--;const h=Math.floor(secondsLeft/3600),m=Math.floor(secondsLeft%3600/60),s=secondsLeft%60;
  document.getElementById('tpTimer').textContent='⏱ '+h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
  if(secondsLeft<=0){clearInterval(timer);alert('Time up! Submit for marking.');}},1000)}
-document.getElementById('tpGen').onclick=async()=>{
+async function tpStart(){
  const st=document.getElementById('tpStatus');st.textContent='Mr Fish is setting your paper from the course material…';
  try{const r=await fetch('/materials/'+CODE+'/theory/generate',{method:'POST'});
   const j=await r.json();if(!r.ok)throw new Error(j.error||'Failed');
@@ -52,7 +52,8 @@ document.getElementById('tpGen').onclick=async()=>{
    q.parts.map(p=>`<p>${esc(p)}</p>`).join('')+
    `<textarea id="ans${q.number}" placeholder="Write your answer like exam hall…"></textarea></div>`).join('');
   document.getElementById('tpMark').style.display='block';
- }catch(e){st.textContent='⚠️ '+e.message}};
+ }catch(e){st.textContent='⚠️ '+e.message}}
+document.getElementById('tpGen').onclick=tpStart;tpStart();
 document.getElementById('tpMark').onclick=async()=>{
  const picks=[...document.querySelectorAll('.tpPick:checked')].map(x=>x.value);
  if(picks.length!==2){alert('Tick exactly 2 questions from Questions 2-4.');return}
@@ -67,12 +68,7 @@ document.getElementById('tpMark').onclick=async()=>{
   document.getElementById('tpResult').innerHTML=
    `<div class="tp-mark"><h3>🐟 Mr Fish Marking: ${j.total}/${j.total_marks}</h3><p>${esc(j.overall)}</p></div>`+
    j.results.map(x=>`<div class="tp-mark"><b>Question ${x.number}: ${x.score}/${x.marks}</b>
-     <p>${esc(x.feedback)}</p><p><b>Model points:</b><br>${(x.model_points||[]).map(esc).join('<br>')}</p></div>`).join('')+
-   ((j.review_all||[]).filter(x=>!x.answered).length?
-    `<div class="tp-mark"><h3>Review — questions you did not answer</h3>`+
-    j.review_all.filter(x=>!x.answered).map(x=>`<p><b>Question ${x.number} (${x.marks} marks)</b><br>`+
-     (x.parts||[]).map(esc).join('<br>')+`<br><b>Model points:</b><br>`+
-     (x.model_points||[]).map(esc).join('<br>')+`</p>`).join('')+`</div>`:'');
+     <p>${esc(x.feedback)}</p><p><b>Model points:</b><br>${(x.model_points||[]).map(esc).join('<br>')}</p></div>`).join('');
  }catch(e){alert('⚠️ '+e.message)}
  btn.disabled=false;btn.textContent='Submit for Mr Fish Marking 🐟'};
 </script>
