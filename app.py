@@ -1361,11 +1361,16 @@ def download_material(course_code):
 
     proxy_url = url_for('proxy_material', course_code=code)
     download_url = url_for('download_material', course_code=code, action='download')
+    try:
+        start_page = max(1, int(request.args.get('page') or 1))
+    except (TypeError, ValueError):
+        start_page = 1
     return render_template('materials/reader.html',
                            course_code=code,
                            course_title=course_title,
                            proxy_url=proxy_url,
                            download_url=download_url,
+                           start_page=start_page,
                            pdf_url=urls[0] if urls else '')
 
 
@@ -2526,15 +2531,255 @@ def _theory_ai_call(messages, max_tokens=3000):
         app.logger.exception('Theory AI call failed')
         return None, 'Mr Fish is temporarily unavailable. Please try again.'
 
-def _theory_material_text(code):
+def _theory_material_pages(code):
+    """Return (title, [page_text, ...]) for the official course PDF."""
     c_code, c_title, local_path, urls = _resolve_material(code)
     path = local_path or _fetch_and_cache_pdf(code, urls)
     if not path or not os.path.exists(path):
-        return c_title, ''
+        return c_title, []
     pages, err = _extract_pdf_text(path, max_pages=None)
     if err or not pages:
-        return c_title, ''
-    return c_title, '\n'.join(pages)
+        return c_title, []
+    return c_title, pages
+
+def _theory_material_text(code):
+    title, pages = _theory_material_pages(code)
+    return title, '\n'.join(pages)
+
+# --- Theory source capture (v11) -------------------------------------------
+# Every theory question must point back to where it came from in the
+# official material: module, unit, PDF page and the paragraph, with a
+# verbatim evidence quote. The AI proposes page + evidence; the server
+# verifies the quote really is on that page (or finds its true page) and
+# derives module/unit itself from the headings, so a fabricated source
+# cannot reach the student review.
+_THEORY_MODULE_RE = re.compile(
+    r'(?im)^\s*(?:module|mod\.?)\s*([0-9]{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|i{1,3}|iv|v|vi{0,3}|ix|x)\b[^\n]{0,80}$')
+_THEORY_UNIT_RE = re.compile(
+    r'(?im)^\s*(?:unit|unt\.?)\s*([0-9]{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|i{1,3}|iv|v|vi{0,3}|ix|x)\b[^\n]{0,80}$')
+_THEORY_WORD_NUM = {'one': '1', 'two': '2', 'three': '3', 'four': '4',
+                    'five': '5', 'six': '6', 'seven': '7', 'eight': '8',
+                    'nine': '9', 'ten': '10', 'i': '1', 'ii': '2',
+                    'iii': '3', 'iv': '4', 'v': '5', 'vi': '6', 'vii': '7',
+                    'viii': '8', 'ix': '9', 'x': '10'}
+
+def _theory_norm_text(text):
+    """Normalise for verbatim-evidence matching across PDF line breaks."""
+    text = re.sub(r'[^a-z0-9 ]+', ' ', str(text or '').lower())
+    return re.sub(r'\s+', ' ', text).strip()
+
+def _theory_page_sources(pages):
+    """For each PDF page, the module/unit in force at the top of the page.
+
+    Returns a list (index 0 = page 1) of dicts with module/unit labels and
+    titles, derived from MODULE/UNIT headings seen up to that page.
+    Running page headers repeat the current module/unit, which simply
+    re-asserts the same labels.
+    """
+    sources = []
+    module_label, module_title = '', ''
+    unit_label, unit_title = '', ''
+    for page_text in pages or []:
+        sources.append({'module': module_label, 'module_title': module_title,
+                        'unit': unit_label, 'unit_title': unit_title})
+        page_lines = str(page_text or '').splitlines()
+        for line_idx, line in enumerate(page_lines):
+            stripped = line.strip()
+            if not stripped or len(stripped) > 110:
+                continue
+            if re.search(r'[.·•]{3,}', stripped):
+                continue  # table-of-contents dot leaders
+            m = _THEORY_MODULE_RE.match(stripped)
+            if m:
+                num = _THEORY_WORD_NUM.get(m.group(1).lower(), m.group(1))
+                title = re.sub(r'(?i)^\s*(?:module|mod\.?)\s*\S+\s*[:\-–—.]*\s*',
+                               '', stripped).strip()
+                if f'Module {num}' != module_label:
+                    unit_label, unit_title = '', ''
+                    module_title = ''
+                module_label = f'Module {num}'
+                if not title:
+                    for nxt in page_lines[line_idx + 1:line_idx + 3]:
+                        nxt = nxt.strip()
+                        if nxt and not _THEORY_MODULE_RE.match(nxt) and not _THEORY_UNIT_RE.match(nxt) and len(nxt) <= 90:
+                            title = nxt
+                            break
+                if title and title.lower() != module_label.lower():
+                    module_title = title[:120]
+                continue
+            u = _THEORY_UNIT_RE.match(stripped)
+            if u:
+                num = _THEORY_WORD_NUM.get(u.group(1).lower(), u.group(1))
+                title = re.sub(r'(?i)^\s*(?:unit|unt\.?)\s*\S+\s*[:\-–—.]*\s*',
+                               '', stripped).strip()
+                if f'Unit {num}' != unit_label:
+                    unit_title = ''
+                unit_label = f'Unit {num}'
+                if not title:
+                    for nxt in page_lines[line_idx + 1:line_idx + 3]:
+                        nxt = nxt.strip()
+                        if nxt and not _THEORY_MODULE_RE.match(nxt) and not _THEORY_UNIT_RE.match(nxt) and len(nxt) <= 90:
+                            title = nxt
+                            break
+                if title and title.lower() != unit_label.lower():
+                    unit_title = title[:120]
+    # A heading usually sits on the page where its content starts, so let a
+    # page inherit headings found on itself when the previous page had none
+    # of that kind yet, or when the heading is in the page's first lines.
+    for idx, page_text in enumerate(pages or []):
+        head_lines = [ln.strip() for ln in str(page_text or '').splitlines()[:12]]
+        for pos, line in enumerate(head_lines):
+            if not line or len(line) > 110 or re.search(r'[.·•]{3,}', line):
+                continue
+            for regex, kind in ((_THEORY_MODULE_RE, 'module'),
+                                (_THEORY_UNIT_RE, 'unit')):
+                m = regex.match(line)
+                if not m:
+                    continue
+                num = _THEORY_WORD_NUM.get(m.group(1).lower(), m.group(1))
+                label = f"{kind.title()} {num}"
+                title = re.sub(r'(?i)^\s*(?:module|mod\.?|unit|unt\.?)\s*\S+\s*[:\-–—.]*\s*',
+                               '', line).strip()
+                if not title:
+                    for nxt in head_lines[pos + 1:pos + 3]:
+                        if (nxt and not _THEORY_MODULE_RE.match(nxt)
+                                and not _THEORY_UNIT_RE.match(nxt)
+                                and len(nxt) <= 90):
+                            title = nxt
+                            break
+                if sources[idx][kind] != label:
+                    sources[idx][kind + '_title'] = ''
+                sources[idx][kind] = label
+                if title and title.lower() != label.lower():
+                    sources[idx][kind + '_title'] = title[:120]
+    return sources
+
+def _theory_annotated_excerpt(pages, page_sources, budget=60000):
+    """Material text for the AI, each page tagged with its source marker.
+
+    Pages are sampled evenly across the whole material when it is too long
+    for the budget, so questions can come from later modules too, and every
+    chunk carries [SOURCE page=N module=... unit=...] for citation.
+    """
+    chunks = []
+    for idx, page_text in enumerate(pages or []):
+        text = str(page_text or '').strip()
+        if len(text) < 80:
+            continue
+        src = page_sources[idx] if idx < len(page_sources) else {}
+        marker = (f"[SOURCE page={idx + 1} module={src.get('module') or '?'} "
+                  f"unit={src.get('unit') or '?'}]")
+        chunks.append((idx + 1, marker + '\n' + text))
+    total = sum(len(c) for _, c in chunks)
+    if total <= budget:
+        chosen = chunks
+    else:
+        chosen, used = [], 0
+        step = max(1, len(chunks) // max(1, budget // 2500))
+        picked = chunks[::step]
+        for page_no, chunk in picked:
+            if used + len(chunk) > budget and chosen:
+                chunk = chunk[:max(0, budget - used)]
+            chosen.append((page_no, chunk))
+            used += len(chunk)
+            if used >= budget:
+                break
+    return '\n\n'.join(c for _, c in chosen)
+
+def _theory_paragraph_number(page_text, evidence_norm):
+    """1-based paragraph on the page containing the evidence, or None."""
+    paragraphs = [p for p in re.split(r'\n\s*\n', str(page_text or ''))
+                  if p.strip()]
+    if len(paragraphs) < 2:
+        paragraphs = [p for p in str(page_text or '').splitlines() if p.strip()]
+    for idx, para in enumerate(paragraphs, 1):
+        if evidence_norm and evidence_norm[:80] in _theory_norm_text(para):
+            return idx
+    return None
+
+def _theory_verify_source(question, pages, page_sources):
+    """Verify/repair one question's source against the real material.
+
+    Returns True when a verbatim evidence quote was found in the material;
+    the question's source is rewritten with the true page, paragraph and
+    server-derived module/unit. False means the citation was fabricated.
+    """
+    source = question.get('source') if isinstance(question, dict) else None
+    if not isinstance(source, dict):
+        return False
+    evidence = str(source.get('evidence') or '').strip()
+    evidence_norm = _theory_norm_text(evidence)
+    if len(evidence_norm) < 40:
+        return False
+    try:
+        claimed_page = int(source.get('page'))
+    except (TypeError, ValueError):
+        claimed_page = None
+    found_page = None
+    order = []
+    if claimed_page and 1 <= claimed_page <= len(pages):
+        order.append(claimed_page)
+    order.extend(p for p in range(1, len(pages) + 1) if p != claimed_page)
+    for page_no in order:
+        if evidence_norm in _theory_norm_text(pages[page_no - 1]):
+            found_page = page_no
+            break
+    if not found_page:
+        # Allow a slightly trimmed quote: first 120 normalised chars.
+        probe = evidence_norm[:120]
+        for page_no in order:
+            if probe in _theory_norm_text(pages[page_no - 1]):
+                found_page = page_no
+                break
+    if not found_page:
+        return False
+    derived = page_sources[found_page - 1] if found_page - 1 < len(page_sources) else {}
+    question['source'] = {
+        'module': derived.get('module') or str(source.get('module') or '').strip(),
+        'module_title': derived.get('module_title') or '',
+        'unit': derived.get('unit') or str(source.get('unit') or '').strip(),
+        'unit_title': derived.get('unit_title') or '',
+        'page': found_page,
+        'paragraph': _theory_paragraph_number(pages[found_page - 1], evidence_norm),
+        'evidence': evidence[:400],
+    }
+    return True
+
+def _theory_source_links(code, source):
+    """Student-facing links for a verified source, with safe fallbacks."""
+    source = source if isinstance(source, dict) else {}
+    page = source.get('page')
+    links = {}
+    if page:
+        links['reader_url'] = url_for('download_material', course_code=code,
+                                      page=page)
+    links['download_url'] = url_for('download_material', course_code=code,
+                                    action='download')
+    links['search_url'] = url_for('course_materials', search=code)
+    # Unit reader link when this student has the course and the unit can be
+    # matched in their classroom list; the PDF page link stays primary
+    # because classroom units unlock in sequence.
+    try:
+        course = StudyCourse.query.filter_by(
+            user_id=current_user.id, course_code=code).first()
+    except Exception:
+        course = None
+    if course and source.get('unit'):
+        try:
+            units, err = _learning_units_for_course(course)
+        except Exception:
+            units, err = [], 'unavailable'
+        if not err:
+            for idx, unit in enumerate(units or [], 1):
+                if ((unit.get('label') or '') == source.get('unit') and
+                        (not source.get('module') or
+                         (unit.get('module_label') or '') == source.get('module'))):
+                    links['unit_url'] = (url_for('learning_classroom',
+                                                 course_id=course.id)
+                                         + f'#reader{idx}')
+                    links['unit_number'] = idx
+                    break
+    return links
 
 
 _THEORY_BUILD_LOCKS = {}
@@ -2545,9 +2790,17 @@ def _theory_paper_path(code):
     return os.path.join(app.instance_path, 'theory_papers', f'{safe}.json')
 
 def _theory_expected_count(code):
-    # NOUN POP format: 3+ credit units = 5 questions, 2 units = 4.
-    # Question 1 compulsory in both.
+    # NOUN POP format: 3+ credit units = 5 questions set, answer Q1
+    # compulsory + any 3 (4 answered). 2 units = 4 questions set, answer
+    # Q1 compulsory + any 2 (3 answered).
     return 5 if _course_units_map().get((code or '').strip().upper(), 2) >= 3 else 4
+
+def _theory_answer_count(total_q):
+    # Optional questions to answer besides compulsory Q1.
+    return 3 if total_q >= 5 else 2
+
+def _theory_total_marks(total_q):
+    return 30 + 20 * _theory_answer_count(total_q)
 
 def _valid_theory_questions(questions, expected=4):
     if not isinstance(questions, list) or len(questions) != expected:
@@ -2565,6 +2818,19 @@ def _valid_theory_questions(questions, expected=4):
         if marks != (30 if number == 1 else 20):
             return False
         if not [x for x in (q.get('parts') or []) if str(x).strip()]:
+            return False
+        # v11: every question must carry a verified source (module/unit/
+        # page/paragraph + verbatim evidence). Papers cached before v11
+        # have no source, so they fail here and rebuild underground.
+        source = q.get('source')
+        if not isinstance(source, dict):
+            return False
+        try:
+            if int(source.get('page')) < 1:
+                return False
+        except (TypeError, ValueError):
+            return False
+        if len(str(source.get('evidence') or '').strip()) < 40:
             return False
         seen.add(number)
     return seen == set(range(1, expected + 1))
@@ -2596,32 +2862,60 @@ def _ensure_theory_paper(code):
         cached = _load_theory_paper(code)  # another thread may have built it
         if cached:
             return cached, None
-        title, text = _theory_material_text(code)
-        if len(text.strip()) < 500:
+        title, pages = _theory_material_pages(code)
+        if len(''.join(pages).strip()) < 500:
             return None, 'Course material text could not be read, so no theory paper was generated. Please try again later.'
+        page_sources = _theory_page_sources(pages)
+        excerpt = _theory_annotated_excerpt(pages, page_sources)
         total_q = _theory_expected_count(code)
         prompt = (
             f"Set a NOUN pen-on-paper theory examination paper for {code} {title or ''} "
             "using ONLY the course material excerpt below. Follow this exact format: "
             "Question 1 compulsory, 30 marks, with sub-questions (a),(b),(c),(d); "
             f"Questions 2 to {total_q}, 20 marks each, each with sub-questions (a),(b),(c). "
-            f"Student answers Q1 and any 2 of Q2-Q{total_q} in 2 hours. Questions must test "
+            f"Student answers Q1 and any {_theory_answer_count(total_q)} of Q2-Q{total_q} in 2 hours. Questions must test "
             "understanding/application like real NOUN POP papers, not copy headings. "
+            "Spread questions across different modules/units where the excerpt allows. "
+            "Each chunk of material starts with a [SOURCE page=N module=... unit=...] marker. "
+            "For EVERY question include a source object copied from the marker of the chunk "
+            "the question came from, plus evidence: one sentence copied VERBATIM (word for "
+            "word, at least 10 words) from that chunk which supports the question. "
+            "Never invent a page, module, unit or quote. "
             "Return ONLY JSON: {\"questions\":[{\"number\":1,\"marks\":30,"
-            f"\"parts\":[\"(a) ...\",\"(b) ...\"],\"model_points\":[\"point\",...]}} ... {total_q} questions total. "
+            "\"parts\":[\"(a) ...\",\"(b) ...\"],\"model_points\":[\"point\",...],"
+            "\"source\":{\"module\":\"Module 1\",\"unit\":\"Unit 1\",\"page\":1,"
+            f"\"evidence\":\"verbatim sentence from that page\"}}}}]}} ... {total_q} questions total. "
             "model_points are the marking-scheme points from the material for each question.\n\n"
-            "COURSE MATERIAL:\n" + text[:60000])
-        data, err = _theory_ai_call([{'role': 'user', 'content': prompt}])
-        questions = (data or {}).get('questions') or []
-        if err or not _valid_theory_questions(questions, total_q):
-            return None, err or 'Could not generate a complete theory paper. Please try again.'
+            "COURSE MATERIAL:\n" + excerpt)
+        questions, err = [], None
+        for attempt in range(2):
+            data, err = _theory_ai_call([{'role': 'user', 'content': prompt}],
+                                        max_tokens=4500)
+            questions = (data or {}).get('questions') or []
+            if err or not isinstance(questions, list) or len(questions) != total_q:
+                continue
+            # Server-side verification: evidence must really be in the
+            # material; module/unit/page/paragraph are corrected to truth.
+            if all(_theory_verify_source(q, pages, page_sources)
+                   for q in questions if isinstance(q, dict)) and \
+                    _valid_theory_questions(questions, total_q):
+                break
+            questions = []
+            prompt += ("\n\nIMPORTANT: a previous attempt cited a source quote "
+                       "that is not verbatim in the material. Copy each evidence "
+                       "sentence exactly, character for character, from its "
+                       "[SOURCE] chunk.")
+        if err and not questions:
+            return None, err
+        if not _valid_theory_questions(questions, total_q):
+            return None, 'Could not generate a complete theory paper. Please try again.'
         questions = sorted(questions, key=lambda q: int(q['number']))
         try:
             path = _theory_paper_path(code)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             tmp = path + '.tmp'
             with open(tmp, 'w', encoding='utf-8') as f:
-                json.dump({'course_code': code, 'questions': questions}, f)
+                json.dump({'course_code': code, 'version': 11, 'questions': questions}, f)
             os.replace(tmp, path)
         except OSError:
             app.logger.exception('Could not cache theory paper %s', code)
@@ -2650,8 +2944,13 @@ def theory_generate(course_code):
         return jsonify({'error': err or 'Could not generate a complete theory paper. Please try again.'}), 503
     public = [{'number': q.get('number'), 'marks': q.get('marks'),
                'parts': q.get('parts') or []} for q in questions]
+    total_q = len(questions)
     return jsonify({'questions': public, 'duration_minutes': 120,
-                    'instruction': 'Answer compulsory Question 1 (30 marks) and any 2 questions (20 marks each). Time allowed: 2 hours.'})
+                    'answer_count': _theory_answer_count(total_q),
+                    'total_marks': _theory_total_marks(total_q),
+                    'instruction': (f"Answer compulsory Question 1 (30 marks) and any "
+                                    f"{_theory_answer_count(total_q)} questions (20 marks each). "
+                                    f"Time allowed: 2 hours.")})
 
 
 @app.route('/materials/<course_code>/theory/mark', methods=['POST'])
@@ -2662,11 +2961,13 @@ def theory_mark(course_code):
     if not questions:
         return jsonify({'error': 'Start the theory paper first.'}), 400
     answers = (request.get_json(silent=True) or {}).get('answers') or {}
-    # answers: {"1": "...", "2": "...", "4": "..."} Q1 + exactly 2 others
+    # answers: {"1": "...", "2": "...", ...} Q1 compulsory + any 3 others
+    # for 3-unit courses (5 set), any 2 others for 2-unit (4 set).
     chosen = sorted(int(k) for k in answers if str(k).isdigit() and str(answers[k]).strip())
     total_q = len(questions)
-    if 1 not in chosen or len([c for c in chosen if 2 <= c <= total_q]) != 2 or len(chosen) != 3:
-        return jsonify({'error': f'Answer compulsory Question 1 and exactly 2 of Questions 2-{total_q}.'}), 400
+    need = _theory_answer_count(total_q)
+    if 1 not in chosen or len([c for c in chosen if 2 <= c <= total_q]) != need or len(chosen) != need + 1:
+        return jsonify({'error': f'Answer compulsory Question 1 and exactly {need} of Questions 2-{total_q}.'}), 400
     title, text = _theory_material_text(code)
     marking = []
     for q in questions:
@@ -2680,7 +2981,7 @@ def theory_mark(course_code):
         "Award marks out of the question total, say what was good, what is missing, "
         "and give model points. Do not award marks for points not in the answer. "
         "Return ONLY JSON: {\"results\":[{\"number\":1,\"score\":0,\"marks\":30,"
-        "\"feedback\":\"...\",\"model_points\":[\"...\"]}],\"total\":0,\"total_marks\":70,"
+        "\"feedback\":\"...\",\"model_points\":[\"...\"]}],\"total\":0,\"total_marks\":' + str(_theory_total_marks(total_q)) + ',"
         "\"overall\":\"...\"}\n\nSCRIPT:\n" + json.dumps(marking) +
         "\n\nCOURSE MATERIAL EXCERPT:\n" + text[:30000])
     data, err = _theory_ai_call([{'role': 'user', 'content': prompt}])
@@ -2696,7 +2997,20 @@ def theory_mark(course_code):
                 'not_answered': True,
                 'feedback': 'Not answered — model points for your review.',
                 'model_points': q.get('model_points') or []})
+    # v11 review sources: where each question came from, with a link to
+    # read that exact page/unit. Attached server-side from the verified
+    # paper, never from the marking AI, for answered and unanswered alike.
+    by_number = {int(q.get('number')): q for q in questions}
+    for result in data['results']:
+        question = by_number.get(int(result.get('number') or 0)) or {}
+        source = question.get('source') or {}
+        result['source'] = source
+        result['source_links'] = _theory_source_links(code, source)
     data['results'].sort(key=lambda r: int(r.get('number') or 0))
+    # Server-side totals: 3-unit = 30 + 3x20 = 90, 2-unit = 30 + 2x20 = 70.
+    data['total_marks'] = _theory_total_marks(total_q)
+    data['total'] = sum(max(0, min(int(r.get('score') or 0), int(r.get('marks') or 0)))
+                         for r in data['results'] if not r.get('not_answered'))
     return jsonify(data)
 
 

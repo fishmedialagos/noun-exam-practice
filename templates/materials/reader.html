@@ -35,6 +35,7 @@
     <div class="card-header bg-light d-flex justify-content-between align-items-center py-2">
         <span class="small text-muted"><i class="bi bi-book me-1"></i>In-Platform Document Viewer</span>
         <span class="badge bg-success">Stays on this page</span>
+        {% if start_page and start_page > 1 %}<span class="badge bg-warning text-dark">Opened at page {{ start_page }} — your question source</span>{% endif %}
     </div>
     <div class="card-body p-0" style="min-height: 85vh; background: #525659;">
         <div id="viewer-status" class="text-center text-white py-5">
@@ -63,7 +64,7 @@
             <div id="pdf-pages" class="d-flex flex-column align-items-center gap-3 py-3"></div>
         </div>
         <!-- Fallback native iframe -->
-        <iframe id="pdf-frame" class="d-none" src="{{ proxy_url }}#toolbar=1&navpanes=1&view=FitH"
+        <iframe id="pdf-frame" class="d-none" src="{{ proxy_url }}#page={{ start_page or 1 }}&toolbar=1&navpanes=1&view=FitH"
                 width="100%" style="border:none;min-height:85vh;display:block;"
                 title="{{ course_code }}"></iframe>
     </div>
@@ -77,6 +78,7 @@
 <script>
 (function(){
     const proxyUrl = {{ proxy_url|tojson }};
+    const startPage = {{ (start_page or 1)|tojson }};
     const statusEl = document.getElementById('viewer-status');
     const errorEl = document.getElementById('viewer-error');
     const wrap = document.getElementById('pdfjs-wrap');
@@ -124,10 +126,19 @@
                 const viewport = page.getViewport({ scale });
                 const canvas = document.createElement('canvas');
                 canvas.className = 'shadow bg-white';
+                canvas.id = 'pdf-page-' + i;
                 canvas.width = viewport.width;
                 canvas.height = viewport.height;
                 pagesEl.appendChild(canvas);
                 await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+                if (i === startPage) {
+                    canvas.scrollIntoView({ block: 'start' });
+                    canvas.style.outline = '4px solid #087044';
+                }
+            }
+            if (startPage > 1) {
+                const target = document.getElementById('pdf-page-' + startPage);
+                if (target) target.scrollIntoView({ block: 'start' });
             }
         } catch (e) {
             console.warn('PDF.js failed, checking status', e);

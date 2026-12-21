@@ -8,6 +8,10 @@
 .tp-q{margin:22px 0}.tp-q h3{font-size:18px}
 .tp-q textarea{width:100%;min-height:150px;border:1px solid #ccc;border-radius:10px;padding:12px;box-sizing:border-box;font-size:15px}
 .tp-mark{background:#fff8ec;border:1px solid #e8b400;border-radius:10px;padding:14px;margin-top:12px}
+.tp-source{background:#eef7f1;border:1px solid #087044;border-radius:10px;padding:12px;margin-top:10px}
+.tp-source blockquote{margin:8px 0;padding:8px 12px;border-left:4px solid #087044;background:#fff;font-style:italic}
+.tp-source a{display:inline-block;margin:4px 6px 0 0;background:#087044;color:#fff;border-radius:999px;padding:8px 14px;font-weight:700;text-decoration:none;font-size:14px}
+.tp-source a.tp-alt{background:#fff;color:#087044;border:1px solid #087044}
 #tpTimer{font-weight:800;color:#b00020}
 </style>
 <div class="tp-wrap">
@@ -23,7 +27,7 @@
     business-plan writing, and also practise the e-exam part:
     <a href="{{ url_for('launch_course_mock_exam', course_code=course_code) }}?mcq=1">MCQ Practice (40% e-exam)</a>.</p>
     {% endif %}
-    <p><b>INSTRUCTION:</b> Answer Compulsory Question 1 (30 marks) and any 2 questions (20 marks each).</p>
+    <p><b>INSTRUCTION:</b> Answer Compulsory Question 1 (30 marks) and any {{ 3 if credit_units >= 3 else 2 }} questions (20 marks each).</p>
     <button id="tpGen" class="btn btn-success fw-bold px-4 py-2" style="display:none">Start Theory Practice</button>
     <p id="tpStatus" class="text-muted mt-2"></p>
   </div>
@@ -37,6 +41,23 @@
 const CODE={{ course_code|tojson }};
 let timer=null,secondsLeft=7200,totalQuestions=4;
 function esc(s){const d=document.createElement('div');d.textContent=s||'';return d.innerHTML}
+function safeUrl(u){return (typeof u==='string'&&u.startsWith('/')&&!u.startsWith('//'))?u:''}
+function sourceBox(x){
+ const src=x.source||{},links=x.source_links||{};
+ const where=[src.module,src.unit].filter(Boolean).join(' · ');
+ const page=src.page?('Page '+src.page+(src.paragraph?(', paragraph '+src.paragraph):'')):'';
+ if(!where&&!page&&!src.evidence)return '';
+ let h='<div class="tp-source"><b>📖 Read where this question came from</b>';
+ if(where||page)h+='<p style="margin:6px 0">'+esc([where,page].filter(Boolean).join(' · '))+'</p>';
+ if(src.unit_title)h+='<p style="margin:6px 0">'+esc(src.unit_title)+'</p>';
+ if(src.evidence)h+='<blockquote>“'+esc(src.evidence)+'”</blockquote>';
+ const reader=safeUrl(links.reader_url),unit=safeUrl(links.unit_url),
+       dl=safeUrl(links.download_url),search=safeUrl(links.search_url);
+ if(reader)h+='<a href="'+esc(reader)+'" target="_blank" rel="noopener">Read this page</a>';
+ if(unit)h+='<a class="tp-alt" href="'+esc(unit)+'" target="_blank" rel="noopener">Open this unit</a>';
+ if(!reader&&dl)h+='<a href="'+esc(dl)+'" target="_blank" rel="noopener">Download material</a>';
+ if(!reader&&!dl&&search)h+='<a href="'+esc(search)+'" target="_blank" rel="noopener">Search material</a>';
+ return h+'</div>'}
 function startTimer(){clearInterval(timer);secondsLeft=7200;
  timer=setInterval(()=>{secondsLeft--;const h=Math.floor(secondsLeft/3600),m=Math.floor(secondsLeft%3600/60),s=secondsLeft%60;
  document.getElementById('tpTimer').textContent='⏱ '+h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
@@ -61,7 +82,8 @@ async function tpStart(){
 document.getElementById('tpGen').onclick=tpStart;tpStart();
 document.getElementById('tpMark').onclick=async()=>{
  const picks=[...document.querySelectorAll('.tpPick:checked')].map(x=>x.value);
- if(picks.length!==2){alert('Tick exactly 2 questions from Questions 2-'+totalQuestions+'.');return}
+ const need=totalQuestions>=5?3:2;
+ if(picks.length!==need){alert('Tick exactly '+need+' questions from Questions 2-'+totalQuestions+'.');return}
  const answers={'1':document.getElementById('ans1').value};
  picks.forEach(n=>answers[n]=document.getElementById('ans'+n).value);
  if(Object.values(answers).some(a=>!a.trim())){alert('Write answers for Question 1 and your 2 chosen questions.');return}
@@ -73,7 +95,7 @@ document.getElementById('tpMark').onclick=async()=>{
   document.getElementById('tpResult').innerHTML=
    `<div class="tp-mark"><h3>🐟 Mr Fish Marking: ${j.total}/${j.total_marks}</h3><p>${esc(j.overall)}</p></div>`+
    j.results.map(x=>`<div class="tp-mark"><b>Question ${x.number}: ${x.not_answered?'Not answered':x.score+'/'+x.marks}</b>
-     <p>${esc(x.feedback)}</p><p><b>Model points:</b><br>${(x.model_points||[]).map(esc).join('<br>')}</p></div>`).join('');
+     <p>${esc(x.feedback)}</p><p><b>Model points:</b><br>${(x.model_points||[]).map(esc).join('<br>')}</p>${sourceBox(x)}</div>`).join('');
  }catch(e){alert('⚠️ '+e.message)}
  btn.disabled=false;btn.textContent='Submit for Mr Fish Marking 🐟'};
 </script>
