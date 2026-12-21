@@ -50,7 +50,7 @@ async function tpStart(){
    `<div class="tp-q"><h3>Question ${q.number} (${q.marks} marks)${q.number===1?' — Compulsory':
      ' <label style="font-size:14px"><input type="checkbox" class="tpPick" value="'+q.number+'"> Answer this question</label>'}</h3>`+
    q.parts.map(p=>`<p>${esc(p)}</p>`).join('')+
-   `<textarea id="ans${q.number}" placeholder="Write your answer like exam hall…"></textarea></div>`).join('');
+   `<textarea id="ans${q.number}" onpaste="return false" ondrop="return false" placeholder="Write your answer like exam hall… (paste disabled)"></textarea></div>`).join('');
   document.getElementById('tpMark').style.display='block';
  }catch(e){st.textContent='⚠️ '+e.message}}
 document.getElementById('tpGen').onclick=tpStart;tpStart();
