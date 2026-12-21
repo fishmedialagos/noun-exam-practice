@@ -27,8 +27,19 @@ from config import Config
 from models import db, User, Exam, Question, Attempt, StudyCourse, StudyTask, StudyUnitProgress, UnitReadingProgress, UnitAssessmentAttempt, UnitTmaBank, CourseMaterialReview, LearningContentDraft, StudyTutorMessage, UnitFlashcard, TheoryPaper
 
 # Course catalogue used by the student learning planner
+_LEARNING_CATALOGUE_CACHE = {'signature': None, 'catalogue': {}}
+
 def load_learning_course_catalogue():
     catalogue_path = os.path.join(os.path.dirname(__file__), 'timetable_courses.json')
+    read_ahead_path = os.path.join(os.path.dirname(__file__), 'static', 'read-ahead.json')
+    try:
+        signature = tuple(
+            (os.stat(path).st_mtime_ns, os.stat(path).st_size)
+            for path in (catalogue_path, read_ahead_path))
+    except OSError:
+        signature = None
+    if signature is not None and _LEARNING_CATALOGUE_CACHE['signature'] == signature:
+        return _LEARNING_CATALOGUE_CACHE['catalogue']
     catalogue = {}
     try:
         with open(catalogue_path, encoding='utf-8') as catalogue_file:
@@ -40,7 +51,6 @@ def load_learning_course_catalogue():
     # Semester (Read Ahead) lists contain codes not in the materials index;
     # include them so Add selected / Start Learning work for every listed course.
     try:
-        read_ahead_path = os.path.join(os.path.dirname(__file__), 'static', 'read-ahead.json')
         with open(read_ahead_path, encoding='utf-8') as read_ahead_file:
             read_ahead = json.load(read_ahead_file)
         for faculty in read_ahead.get('faculties', []):
@@ -53,6 +63,9 @@ def load_learning_course_catalogue():
                                 catalogue[code] = str(course.get('title', '')).strip()
     except (OSError, ValueError, TypeError, AttributeError):
         pass
+    if signature is not None:
+        _LEARNING_CATALOGUE_CACHE['signature'] = signature
+        _LEARNING_CATALOGUE_CACHE['catalogue'] = catalogue
     return catalogue
 
 
@@ -611,6 +624,17 @@ def login():
         
         if user and user.check_password(password):
             login_user(user, remember=True)
+            if not user.is_teacher():
+                # Picked-only underground prebuild on sign-in: theory papers
+                # + MCQ banks for this student's courses only, so practice
+                # is ready before they tap Start. Never block sign-in.
+                try:
+                    _kick_picked_prebuild(
+                        [c.course_code for c in
+                         StudyCourse.query.filter_by(user_id=user.id).all()],
+                        user.id)
+                except Exception:
+                    app.logger.exception('Sign-in prebuild kick failed')
             if not user.is_teacher() and (not getattr(user, 'onboarding_done', True) or not getattr(user, 'current_semester_confirmed', True)):
                 flash('Welcome back! Please complete your dashboard setup: tell us your semester and pick your courses.', 'warning')
                 return redirect(url_for('student_dashboard'))
@@ -2470,42 +2494,80 @@ def _get_or_create_course_mock_exam(course_code, current_user_id=None):
 
 
 _PREBUILDING = set()
-_THEORY_LAST_FAIL = {}
+_PREBUILDING_GUARD = threading.Lock()
+_PREBUILD_SERIAL_LOCK = threading.Lock()  # one underground build at a time
+_PREBUILD_LAST_FAIL = {}
+_THEORY_LAST_FAIL = _PREBUILD_LAST_FAIL  # legacy alias
+
+
+def _prebuild_delay_seconds():
+    try:
+        return max(0.0, min(3600.0, float(
+            os.environ.get('PREBUILD_DELAY_SECONDS', '') or 10)))
+    except (TypeError, ValueError):
+        return 10.0
+
 
 def _prebuild_picked_mocks(codes, user_id):
-    """Build 140-question banks (200 for 3-unit) in the background for
-    courses a student picked, so Practice Exam is ready when they tap it."""
-    import threading
+    """Build picked courses underground, one at a time with a pause
+    between builds: theory paper for POP courses, 140-question MCQ bank
+    (200 for 3-unit) for e-exam courses, both for GST302. Only courses a
+    student actually picked are ever passed here (v17 picked-only)."""
     todo = []
-    for code in codes or []:
-        code = (code or '').strip().upper()
-        if code and code not in _PREBUILDING:
-            _PREBUILDING.add(code)
-            todo.append(code)
+    with _PREBUILDING_GUARD:
+        for code in codes or []:
+            code = (code or '').strip().upper().replace(' ', '')
+            if code and code not in _PREBUILDING and code not in todo:
+                _PREBUILDING.add(code)
+                todo.append(code)
     if not todo:
-        return
+        return todo
+
+    def build_one(code):
+        mode = exam_mode_for_course(code)
+        if mode == 'existing':
+            return True
+        ready = True
+        if mode in ('theory', 'gst302'):
+            questions, err = _ensure_theory_paper(code)
+            app.logger.info('Prebuild theory %s: %s', code,
+                            'ready' if questions else err)
+            ready = bool(questions) and ready
+        if mode in ('mcq', 'gst302'):
+            exam, _ = _get_or_create_course_mock_exam(code, user_id)
+            count = exam.questions.count() if exam else 0
+            app.logger.info('Prebuild MCQ %s: %s', code,
+                            count if exam else 'failed')
+            ready = count >= 140 and ready
+        return ready
+
     def worker():
         with app.app_context():
-            for code in todo:
-                try:
-                    if exam_mode_for_course(code) in ('theory', 'gst302'):
-                        # POP rule: theory paper also builds underground as
-                        # soon as the course is added, ready before Start.
-                        questions, err = _ensure_theory_paper(code)
-                        if not questions:
-                            _THEORY_LAST_FAIL[code] = time.time()
-                        app.logger.info('Prebuild theory %s: %s', code,
-                                        'ready' if questions else err)
-                    else:
-                        exam, _ = _get_or_create_course_mock_exam(code, user_id)
-                        app.logger.info('Prebuild %s: %s', code,
-                                        exam.questions.count() if exam else 'failed')
-                except Exception:
-                    app.logger.exception('Prebuild failed for %s', code)
-                finally:
-                    _PREBUILDING.discard(code)
-    threading.Thread(target=worker, daemon=True).start()
+            # Serialize across every kick (sign-in/dashboard/add) so
+            # underground builds trickle instead of hammering AI/Render.
+            with _PREBUILD_SERIAL_LOCK:
+                for position, code in enumerate(todo):
+                    if position:
+                        time.sleep(_prebuild_delay_seconds())
+                    try:
+                        if build_one(code):
+                            _PREBUILD_LAST_FAIL.pop(code, None)
+                        else:
+                            _PREBUILD_LAST_FAIL[code] = time.time()
+                    except Exception:
+                        _PREBUILD_LAST_FAIL[code] = time.time()
+                        app.logger.exception('Prebuild failed for %s', code)
+                    finally:
+                        with _PREBUILDING_GUARD:
+                            _PREBUILDING.discard(code)
+                        try:
+                            db.session.remove()
+                        except Exception:
+                            pass
 
+    threading.Thread(target=worker, daemon=True,
+                     name='picked-prebuild').start()
+    return todo
 
 
 # ==================== THEORY PRACTICE (POP) ====================
@@ -3019,28 +3081,79 @@ def _ensure_theory_paper(code):
 
 
 
-def _kick_theory_prebuild(codes, user_id=None):
-    """Start underground theory builds for POP codes not yet ready.
-    Safe to call on every dashboard/list view: cached/building/recently
-    failed courses are skipped, so no thread or AI churn."""
+def _mcq_bank_ready(code):
+    """True when a reusable MCQ bank already exists, mirroring the reuse
+    rules in _get_or_create_course_mock_exam, so dashboard/sign-in views
+    never churn AI for a course that is already ready."""
+    try:
+        exams = Exam.query.filter(
+            db.func.upper(Exam.course_code) == code
+        ).order_by(Exam.total_questions.desc()).all()
+    except Exception:
+        return False
+    for exam in exams:
+        try:
+            bank_size = exam.questions.count()
+        except Exception:
+            bank_size = exam.total_questions or 0
+        if bank_size < 140:
+            continue
+        description = (exam.description or '')
+        lowered = description.lower()
+        is_legacy_ai = ('[ai-qa-v2]' in lowered or
+                        'auto-generated computer-based mock examination'
+                        in lowered)
+        if exam.is_published or '[AI-QA-V3]' in description \
+                or not is_legacy_ai:
+            return True
+    return False
+
+
+def _kick_picked_prebuild(codes, user_id=None):
+    """Start underground builds for PICKED courses only (v17): theory
+    papers for POP, MCQ banks for e-exam, both for GST302. Safe on every
+    sign-in/dashboard/list view: ready, building, project-type and
+    recently-failed courses are skipped, so no thread or AI churn, and
+    no unpicked catalogue course is ever built."""
+    try:
+        cooldown = max(0.0, min(86400.0, float(
+            os.environ.get('PREBUILD_FAIL_COOLDOWN_SECONDS', '') or 600)))
+    except (TypeError, ValueError):
+        cooldown = 600.0
     todo = []
-    for code in codes or []:
-        code = (code or '').strip().upper()
-        if not code or code in _PREBUILDING:
+    for raw in codes or []:
+        code = (raw or '').strip().upper().replace(' ', '')
+        if not code or code in todo or code in _PREBUILDING:
+            continue
+        if time.time() - _PREBUILD_LAST_FAIL.get(code, 0) < cooldown:
             continue
         try:
-            if exam_mode_for_course(code) not in ('theory', 'gst302'):
-                continue
+            mode = exam_mode_for_course(code)
         except Exception:
             continue
-        if time.time() - _THEORY_LAST_FAIL.get(code, 0) < 120:
+        if mode == 'existing':
             continue
-        if _load_theory_paper(code):
+        theory_ready = (_load_theory_paper(code) is not None
+                        if mode in ('theory', 'gst302') else True)
+        mcq_ready = (_mcq_bank_ready(code)
+                     if mode in ('mcq', 'gst302') else True)
+        if theory_ready and mcq_ready:
             continue
         todo.append(code)
     if todo:
         _prebuild_picked_mocks(todo, user_id)
     return todo
+
+
+def _kick_theory_prebuild(codes, user_id=None):
+    """Back-compat wrapper: theory page / exam list demand for one or
+    picked courses goes through the same picked-only kick."""
+    return _kick_picked_prebuild(codes, user_id)
+
+
+# v17 picked-only: no all-catalogue mass prebuild. Papers/banks build
+# underground only for courses a student picked (sign-in, dashboard,
+# course add, semester confirm), cached in TheoryPaper / Exam bank.
 
 @app.route('/materials/<course_code>/theory')
 @login_required
@@ -3181,7 +3294,7 @@ def student_dashboard():
     
     my_courses = StudyCourse.query.filter_by(user_id=current_user.id)\
         .order_by(StudyCourse.course_code.asc()).all()
-    _kick_theory_prebuild([c.course_code for c in my_courses], current_user.id)
+    _kick_picked_prebuild([c.course_code for c in my_courses], current_user.id)
     best_score = db.session.query(db.func.max(Attempt.percentage))\
         .filter_by(user_id=current_user.id).scalar() or 0
     return render_template('student/dashboard.html',
@@ -3210,7 +3323,7 @@ def confirm_current_semester():
         if value:
             setattr(current_user, field, value)
     db.session.commit()
-    _kick_theory_prebuild(
+    _kick_picked_prebuild(
         [c.course_code for c in StudyCourse.query.filter_by(user_id=current_user.id).all()],
         current_user.id)
     flash('Great — your current semester courses are confirmed. Happy studying!', 'success')
@@ -4229,7 +4342,7 @@ def add_study_course():
     else:
         db.session.add(StudyCourse(user_id=current_user.id, course_code=code, course_title=title))
         db.session.commit()
-        _prebuild_picked_mocks([code], current_user.id)
+        _kick_picked_prebuild([code], current_user.id)
         flash(f'{code} added to your learning plan.', 'success')
     return redirect(url_for('learning_hub'))
 
@@ -4258,7 +4371,7 @@ def open_study_course():
         current_user.onboarding_done = True
         current_user.current_semester_confirmed = True
         db.session.commit()
-        _prebuild_picked_mocks([code], current_user.id)
+        _kick_picked_prebuild([code], current_user.id)
         flash(f'{code} added to MyLectureTime. Total: {total + course_units} of {MAX_SEMESTER_UNITS} units.', 'success')
     return redirect(url_for('learning_classroom', course_id=course.id))
 
@@ -4302,7 +4415,7 @@ def add_many_study_courses():
             if value:
                 setattr(current_user, field, value)
     db.session.commit()
-    _prebuild_picked_mocks(added_codes, current_user.id)
+    _kick_picked_prebuild(added_codes, current_user.id)
     flash(f'{added} semester course(s) added to My courses. Total: {total} of {MAX_SEMESTER_UNITS} units.', 'success')
     if skipped:
         flash('Not added (24-unit semester limit): ' + ', '.join(skipped) +
@@ -4422,13 +4535,15 @@ def exam_list():
     
     theory_courses = []
     if not current_user.is_teacher():
-        for c in StudyCourse.query.filter_by(user_id=current_user.id).all():
+        picked_courses = StudyCourse.query.filter_by(
+            user_id=current_user.id).all()
+        for c in picked_courses:
             if exam_mode_for_course(c.course_code) in ('theory', 'gst302'):
                 theory_courses.append(c)
-        if theory_courses:
-            # Already-added courses: build any missing theory paper
-            # underground now, so Start opens a ready paper.
-            _kick_theory_prebuild([c.course_code for c in theory_courses],
+        if picked_courses:
+            # Already-added courses: build any missing theory paper / MCQ
+            # bank underground now, so Start opens ready practice.
+            _kick_picked_prebuild([c.course_code for c in picked_courses],
                                    current_user.id)
     return render_template('student/exam_list.html', exams=exams, faculties=faculties,
                            theory_courses=theory_courses,
@@ -5872,6 +5987,7 @@ def create_sample_data():
 
 with app.app_context():
     init_db()
+
 
 
 if __name__ == '__main__':
