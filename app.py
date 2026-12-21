@@ -2544,8 +2544,8 @@ def _theory_paper_path(code):
     safe = re.sub(r'[^A-Z0-9_-]', '', (code or '').strip().upper())
     return os.path.join(app.instance_path, 'theory_papers', f'{safe}.json')
 
-def _valid_theory_questions(questions):
-    if not isinstance(questions, list) or len(questions) != 4:
+def _valid_theory_questions(questions, expected=4):
+    if not isinstance(questions, list) or len(questions) != expected:
         return False
     seen = set()
     for q in questions:
@@ -2594,20 +2594,22 @@ def _ensure_theory_paper(code):
         title, text = _theory_material_text(code)
         if len(text.strip()) < 500:
             return None, 'Course material text could not be read, so no theory paper was generated. Please try again later.'
+        units = _course_units_map().get(code, 2)
+        total_q = 5 if units >= 3 else 4
         prompt = (
             f"Set a NOUN pen-on-paper theory examination paper for {code} {title or ''} "
             "using ONLY the course material excerpt below. Follow this exact format: "
             "Question 1 compulsory, 30 marks, with sub-questions (a),(b),(c),(d); "
-            "Questions 2, 3 and 4, 20 marks each, each with sub-questions (a),(b),(c). "
-            "Student answers Q1 and any 2 of Q2-Q4 in 2 hours. Questions must test "
+            f"Questions 2 to {total_q}, 20 marks each, each with sub-questions (a),(b),(c). "
+            f"Student answers Q1 and any 2 of Q2-Q{total_q} in 2 hours. Questions must test "
             "understanding/application like real NOUN POP papers, not copy headings. "
             "Return ONLY JSON: {\"questions\":[{\"number\":1,\"marks\":30,"
-            "\"parts\":[\"(a) ...\",\"(b) ...\"],\"model_points\":[\"point\",...]}, ... 4 questions]}. "
+            f"\"parts\":[\"(a) ...\",\"(b) ...\"],\"model_points\":[\"point\",...]}} ... {total_q} questions total. "
             "model_points are the marking-scheme points from the material for each question.\n\n"
             "COURSE MATERIAL:\n" + text[:60000])
         data, err = _theory_ai_call([{'role': 'user', 'content': prompt}])
         questions = (data or {}).get('questions') or []
-        if err or not _valid_theory_questions(questions):
+        if err or not _valid_theory_questions(questions, total_q):
             return None, err or 'Could not generate a complete theory paper. Please try again.'
         questions = sorted(questions, key=lambda q: int(q['number']))
         try:
