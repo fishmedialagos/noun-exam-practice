@@ -24,7 +24,7 @@ except ImportError:
     pass
 
 from config import Config
-from models import db, User, Exam, Question, Attempt, StudyCourse, StudyTask, StudyUnitProgress, UnitReadingProgress, UnitAssessmentAttempt, UnitTmaBank, CourseMaterialReview, LearningContentDraft, StudyTutorMessage, UnitFlashcard
+from models import db, User, Exam, Question, Attempt, StudyCourse, StudyTask, StudyUnitProgress, UnitReadingProgress, UnitAssessmentAttempt, UnitTmaBank, CourseMaterialReview, LearningContentDraft, StudyTutorMessage, UnitFlashcard, TheoryPaper
 
 # Course catalogue used by the student learning planner
 def load_learning_course_catalogue():
@@ -2470,6 +2470,7 @@ def _get_or_create_course_mock_exam(course_code, current_user_id=None):
 
 
 _PREBUILDING = set()
+_THEORY_LAST_FAIL = {}
 
 def _prebuild_picked_mocks(codes, user_id):
     """Build 140-question banks (200 for 3-unit) in the background for
@@ -2491,6 +2492,8 @@ def _prebuild_picked_mocks(codes, user_id):
                         # POP rule: theory paper also builds underground as
                         # soon as the course is added, ready before Start.
                         questions, err = _ensure_theory_paper(code)
+                        if not questions:
+                            _THEORY_LAST_FAIL[code] = time.time()
                         app.logger.info('Prebuild theory %s: %s', code,
                                         'ready' if questions else err)
                     else:
@@ -2892,12 +2895,57 @@ def _valid_theory_questions(questions, expected=4):
     return seen == set(range(1, expected + 1))
 
 def _load_theory_paper(code):
+    code = (code or '').strip().upper()
+    # Persistent DB cache first (Neon survives Render restarts/deploys).
+    try:
+        row = TheoryPaper.query.filter_by(course_code=code).first()
+        if row:
+            questions = json.loads(row.questions_json or '[]')
+            if _valid_theory_questions(questions, _theory_expected_count(code)):
+                return questions
+    except Exception:
+        try:
+            db.session.rollback()
+        except Exception:
+            pass
     try:
         with open(_theory_paper_path(code), encoding='utf-8') as f:
             questions = (json.load(f) or {}).get('questions')
     except (OSError, ValueError, TypeError, AttributeError):
         return None
-    return questions if _valid_theory_questions(questions, _theory_expected_count(code)) else None
+    if _valid_theory_questions(questions, _theory_expected_count(code)):
+        _save_theory_paper(code, questions)
+        return questions
+    return None
+
+
+def _save_theory_paper(code, questions):
+    code = (code or '').strip().upper()
+    try:
+        row = TheoryPaper.query.filter_by(course_code=code).first()
+        if row:
+            row.questions_json = json.dumps(questions)
+            row.version = 13
+        else:
+            db.session.add(TheoryPaper(course_code=code,
+                                       questions_json=json.dumps(questions),
+                                       version=13))
+        db.session.commit()
+    except Exception:
+        try:
+            db.session.rollback()
+        except Exception:
+            pass
+        app.logger.exception('Could not save theory paper %s to DB', code)
+    try:
+        path = _theory_paper_path(code)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump({'course_code': code, 'version': 13, 'questions': questions}, f)
+        os.replace(tmp, path)
+    except OSError:
+        app.logger.exception('Could not cache theory paper %s', code)
 
 def _ensure_theory_paper(code):
     """Return (questions, error). Paper is built once per course and kept
@@ -2966,16 +3014,33 @@ def _ensure_theory_paper(code):
         if not _valid_theory_questions(questions, total_q):
             return None, 'Could not generate a complete theory paper. Please try again.'
         questions = sorted(questions, key=lambda q: int(q['number']))
-        try:
-            path = _theory_paper_path(code)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            tmp = path + '.tmp'
-            with open(tmp, 'w', encoding='utf-8') as f:
-                json.dump({'course_code': code, 'version': 11, 'questions': questions}, f)
-            os.replace(tmp, path)
-        except OSError:
-            app.logger.exception('Could not cache theory paper %s', code)
+        _save_theory_paper(code, questions)
         return questions, None
+
+
+
+def _kick_theory_prebuild(codes, user_id=None):
+    """Start underground theory builds for POP codes not yet ready.
+    Safe to call on every dashboard/list view: cached/building/recently
+    failed courses are skipped, so no thread or AI churn."""
+    todo = []
+    for code in codes or []:
+        code = (code or '').strip().upper()
+        if not code or code in _PREBUILDING:
+            continue
+        try:
+            if exam_mode_for_course(code) not in ('theory', 'gst302'):
+                continue
+        except Exception:
+            continue
+        if time.time() - _THEORY_LAST_FAIL.get(code, 0) < 120:
+            continue
+        if _load_theory_paper(code):
+            continue
+        todo.append(code)
+    if todo:
+        _prebuild_picked_mocks(todo, user_id)
+    return todo
 
 @app.route('/materials/<course_code>/theory')
 @login_required
@@ -2984,6 +3049,7 @@ def theory_practice(course_code):
     mode = exam_mode_for_course(code)
     if mode == 'mcq':
         return redirect(url_for('launch_course_mock_exam', course_code=code))
+    _kick_theory_prebuild([code], current_user.id)
     title = load_learning_course_catalogue().get(code, '')
     return render_template('student/theory_practice.html', course_code=code,
                            course_title=title, mode=mode,
@@ -2995,9 +3061,11 @@ def theory_generate(course_code):
     code = (course_code or '').strip().upper()
     if exam_mode_for_course(code) not in ('theory', 'gst302'):
         return jsonify({'error': 'This course uses e-exam MCQ practice.'}), 400
-    questions, err = _ensure_theory_paper(code)
-    if err or not questions:
-        return jsonify({'error': err or 'Could not generate a complete theory paper. Please try again.'}), 503
+    questions = _load_theory_paper(code)
+    if not questions:
+        _kick_theory_prebuild([code], current_user.id)
+        return jsonify({'preparing': True,
+                        'message': 'Preparing your paper, check back shortly.'}), 202
     public = [{'number': q.get('number'), 'marks': q.get('marks'),
                'parts': q.get('parts') or []} for q in questions]
     total_q = len(questions)
@@ -3113,6 +3181,7 @@ def student_dashboard():
     
     my_courses = StudyCourse.query.filter_by(user_id=current_user.id)\
         .order_by(StudyCourse.course_code.asc()).all()
+    _kick_theory_prebuild([c.course_code for c in my_courses], current_user.id)
     best_score = db.session.query(db.func.max(Attempt.percentage))\
         .filter_by(user_id=current_user.id).scalar() or 0
     return render_template('student/dashboard.html',
@@ -3141,6 +3210,9 @@ def confirm_current_semester():
         if value:
             setattr(current_user, field, value)
     db.session.commit()
+    _kick_theory_prebuild(
+        [c.course_code for c in StudyCourse.query.filter_by(user_id=current_user.id).all()],
+        current_user.id)
     flash('Great — your current semester courses are confirmed. Happy studying!', 'success')
     return redirect(url_for('student_dashboard'))
 
@@ -4157,6 +4229,7 @@ def add_study_course():
     else:
         db.session.add(StudyCourse(user_id=current_user.id, course_code=code, course_title=title))
         db.session.commit()
+        _prebuild_picked_mocks([code], current_user.id)
         flash(f'{code} added to your learning plan.', 'success')
     return redirect(url_for('learning_hub'))
 
@@ -4355,7 +4428,7 @@ def exam_list():
         if theory_courses:
             # Already-added courses: build any missing theory paper
             # underground now, so Start opens a ready paper.
-            _prebuild_picked_mocks([c.course_code for c in theory_courses],
+            _kick_theory_prebuild([c.course_code for c in theory_courses],
                                    current_user.id)
     return render_template('student/exam_list.html', exams=exams, faculties=faculties,
                            theory_courses=theory_courses,

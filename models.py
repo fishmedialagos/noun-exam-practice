@@ -254,3 +254,14 @@ class UnitFlashcard(db.Model):
         'user_id', 'study_course_id', 'unit_number', 'due_at'
     ),)
 
+
+
+class TheoryPaper(db.Model):
+    """Persistent POP theory paper cache (survives Render restarts)."""
+    __tablename__ = 'theory_papers'
+    id = db.Column(db.Integer, primary_key=True)
+    course_code = db.Column(db.String(30), unique=True, nullable=False, index=True)
+    questions_json = db.Column(db.Text, nullable=False)
+    version = db.Column(db.Integer, nullable=False, default=13)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)

@@ -62,10 +62,14 @@ function startTimer(){clearInterval(timer);secondsLeft=7200;
  timer=setInterval(()=>{secondsLeft--;const h=Math.floor(secondsLeft/3600),m=Math.floor(secondsLeft%3600/60),s=secondsLeft%60;
  document.getElementById('tpTimer').textContent='⏱ '+h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
  if(secondsLeft<=0){clearInterval(timer);alert('Time up! Submit for marking.');}},1000)}
+let tpPolls=0;
 async function tpStart(){
- const st=document.getElementById('tpStatus');st.textContent='Mr Fish is setting your paper from the course material…';
+ const st=document.getElementById('tpStatus');
  try{const r=await fetch('/materials/'+CODE+'/theory/generate',{method:'POST'});
-  const j=await r.json();if(!r.ok)throw new Error(j.error||'Failed');
+  const j=await r.json();
+  if(r.status===202||j.preparing){st.textContent='Preparing your paper, check back shortly.';
+   if(tpPolls++<60)setTimeout(tpStart,5000);return}
+  if(!r.ok)throw new Error(j.error||'Failed');
   st.textContent=j.instruction;totalQuestions=j.questions.length;startTimer();
   document.getElementById('tpQuestions').innerHTML=j.questions.map(q=>
    `<div class="tp-q"><h3>Question ${q.number} (${q.marks} marks)${q.number===1?' — Compulsory':
@@ -77,8 +81,8 @@ async function tpStart(){
    ['paste','drop','dragover'].forEach(ev=>t.addEventListener(ev,e=>e.preventDefault()));
    t.addEventListener('beforeinput',e=>{if(e.inputType==='insertFromPaste'||e.inputType==='insertFromDrop')e.preventDefault()});
   });
- }catch(e){st.textContent='⚠️ '+e.message;
-  const b=document.getElementById('tpGen');b.textContent='Try Again';b.style.display='inline-block'}}
+ }catch(e){st.textContent='Preparing your paper, check back shortly.';
+  if(tpPolls++<60)setTimeout(tpStart,5000)}}
 document.getElementById('tpGen').onclick=tpStart;tpStart();
 document.getElementById('tpMark').onclick=async()=>{
  const picks=[...document.querySelectorAll('.tpPick:checked')].map(x=>x.value);
