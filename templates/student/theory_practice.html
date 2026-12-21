@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Theory Practice - {{ course_code }}{% endblock %}
+{% block content %}
+<style>
+.tp-wrap{max-width:860px;margin:auto;padding:8px}
+.tp-paper{background:#fff;color:#111;border-radius:14px;padding:26px;box-shadow:0 2px 12px rgba(0,0,0,.08)}
+.tp-head{text-align:center;border-bottom:2px solid #0b3d24;padding-bottom:14px;margin-bottom:18px}
+.tp-q{margin:22px 0}.tp-q h3{font-size:18px}
+.tp-q textarea{width:100%;min-height:150px;border:1px solid #ccc;border-radius:10px;padding:12px;box-sizing:border-box;font-size:15px}
+.tp-mark{background:#fff8ec;border:1px solid #e8b400;border-radius:10px;padding:14px;margin-top:12px}
+#tpTimer{font-weight:800;color:#b00020}
+</style>
+<div class="tp-wrap">
+<div class="tp-paper">
+  <div class="tp-head">
+    <b>NATIONAL OPEN UNIVERSITY OF NIGERIA</b>
+    <h2 style="margin:8px 0">Theory Practice (Pen-on-Paper)</h2>
+    <p><b>{{ course_code }}</b>{% if course_title %} — {{ course_title }}{% endif %}<br>
+    Credit Unit: {{ credit_units }} &nbsp;|&nbsp; Time Allowed: 2 Hours <span id="tpTimer"></span></p>
+    {% if mode == 'gst302' %}
+    <p class="alert alert-warning text-start"><b>GST302 special:</b> real exam is 40% e-examination + 60% practical
+    (business plan presentation / enterprise development). Use the theory paper below to practise your
+    business-plan writing, and also practise the e-exam part:
+    <a href="{{ url_for('launch_course_mock_exam', course_code=course_code) }}?mcq=1">MCQ Practice (40% e-exam)</a>.</p>
+    {% endif %}
+    <p><b>INSTRUCTION:</b> Answer Compulsory Question 1 (30 marks) and any 2 questions (20 marks each).</p>
+    <button id="tpGen" class="btn btn-success fw-bold px-4 py-2">Generate Theory Paper</button>
+    <p id="tpStatus" class="text-muted mt-2"></p>
+  </div>
+  <div id="tpQuestions"></div>
+  <button id="tpMark" class="btn w-100 fw-bold py-3" style="background:#087044;color:#fff;display:none">
+    Submit for Mr Fish Marking 🐟</button>
+  <div id="tpResult"></div>
+</div>
+</div>
+<script>
+const CODE={{ course_code|tojson }};
+let timer=null,secondsLeft=7200;
+function esc(s){const d=document.createElement('div');d.textContent=s||'';return d.innerHTML}
+function startTimer(){clearInterval(timer);secondsLeft=7200;
+ timer=setInterval(()=>{secondsLeft--;const h=Math.floor(secondsLeft/3600),m=Math.floor(secondsLeft%3600/60),s=secondsLeft%60;
+ document.getElementById('tpTimer').textContent='⏱ '+h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+ if(secondsLeft<=0){clearInterval(timer);alert('Time up! Submit for marking.');}},1000)}
+document.getElementById('tpGen').onclick=async()=>{
+ const st=document.getElementById('tpStatus');st.textContent='Mr Fish is setting your paper from the course material…';
+ try{const r=await fetch('/materials/'+CODE+'/theory/generate',{method:'POST'});
+  const j=await r.json();if(!r.ok)throw new Error(j.error||'Failed');
+  st.textContent=j.instruction;startTimer();
+  document.getElementById('tpQuestions').innerHTML=j.questions.map(q=>
+   `<div class="tp-q"><h3>Question ${q.number} (${q.marks} marks)${q.number===1?' — Compulsory':
+     ' <label style="font-size:14px"><input type="checkbox" class="tpPick" value="'+q.number+'"> Answer this question</label>'}</h3>`+
+   q.parts.map(p=>`<p>${esc(p)}</p>`).join('')+
+   `<textarea id="ans${q.number}" placeholder="Write your answer like exam hall…"></textarea></div>`).join('');
+  document.getElementById('tpMark').style.display='block';
+ }catch(e){st.textContent='⚠️ '+e.message}};
+document.getElementById('tpMark').onclick=async()=>{
+ const picks=[...document.querySelectorAll('.tpPick:checked')].map(x=>x.value);
+ if(picks.length!==2){alert('Tick exactly 2 questions from Questions 2-4.');return}
+ const answers={'1':document.getElementById('ans1').value};
+ picks.forEach(n=>answers[n]=document.getElementById('ans'+n).value);
+ if(Object.values(answers).some(a=>!a.trim())){alert('Write answers for Question 1 and your 2 chosen questions.');return}
+ const btn=document.getElementById('tpMark');btn.disabled=true;btn.textContent='Mr Fish is marking…';
+ try{const r=await fetch('/materials/'+CODE+'/theory/mark',{method:'POST',
+   headers:{'Content-Type':'application/json'},body:JSON.stringify({answers})});
+  const j=await r.json();if(!r.ok)throw new Error(j.error||'Marking failed');
+  clearInterval(timer);
+  document.getElementById('tpResult').innerHTML=
+   `<div class="tp-mark"><h3>🐟 Mr Fish Marking: ${j.total}/${j.total_marks}</h3><p>${esc(j.overall)}</p></div>`+
+   j.results.map(x=>`<div class="tp-mark"><b>Question ${x.number}: ${x.score}/${x.marks}</b>
+     <p>${esc(x.feedback)}</p><p><b>Model points:</b><br>${(x.model_points||[]).map(esc).join('<br>')}</p></div>`).join('')+
+   ((j.review_all||[]).filter(x=>!x.answered).length?
+    `<div class="tp-mark"><h3>Review — questions you did not answer</h3>`+
+    j.review_all.filter(x=>!x.answered).map(x=>`<p><b>Question ${x.number} (${x.marks} marks)</b><br>`+
+     (x.parts||[]).map(esc).join('<br>')+`<br><b>Model points:</b><br>`+
+     (x.model_points||[]).map(esc).join('<br>')+`</p>`).join('')+`</div>`:'');
+ }catch(e){alert('⚠️ '+e.message)}
+ btn.disabled=false;btn.textContent='Submit for Mr Fish Marking 🐟'};
+</script>
+{% endblock %}

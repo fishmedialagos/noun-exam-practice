@@ -1025,7 +1025,7 @@ def eligibility_read():
               "Qualification only for certificates/results (OND, HND, BSc/first degree, PGD, professional certificate, licence): "
               "write award + discipline + class/grade exactly as shown, e.g. 'HND Mass Communication Lower Credit', "
               "'BSc Economics Second Class (Lower Division)', 'OND Business Administration Upper Credit', "
-              "'Registered Nurse', 'Registered Midwife', 'NMCN licence'. Else ''. "
+              "'Registered Nurse', 'Registered Midwife', 'NMCN licence', 'IJMB A-Level', 'JUPEB', 'ACA professional certificate', 'Masters CGPA 4.20/5'. Include CGPA exactly if shown. Else ''. "
               "Do not guess unreadable text. For NIN slip/card: name = Surname (top) + Given Names (below). For birth certificate: name = Full Name field only, not parents." % kind)
     try:
         r = requests.post('https://api.openai.com/v1/chat/completions',
@@ -2417,7 +2417,7 @@ def _prebuild_picked_mocks(codes, user_id):
     todo = []
     for code in codes or []:
         code = (code or '').strip().upper()
-        if code and code not in _PREBUILDING:
+        if code and code not in _PREBUILDING and exam_mode_for_course(code) not in ('theory', 'gst302'):
             _PREBUILDING.add(code)
             todo.append(code)
     if not todo:
@@ -2436,6 +2436,181 @@ def _prebuild_picked_mocks(codes, user_id):
     threading.Thread(target=worker, daemon=True).start()
 
 
+
+# ==================== THEORY PRACTICE (POP) ====================
+# Exam mode by COURSE (NOUN assessment policy): 300L+ pen-on-paper theory,
+# Law POP at all levels, GST electronic MCQ (GST302 = 40% e-exam + 60%
+# practical business plan), 100/200 non-Law e-exam MCQ. Unit TMA unchanged.
+_LAW_PREFIXES = ('LAW', 'PUL', 'PRL', 'JIL', 'CIL')
+_COURSE_LEVELS_CACHE = None
+
+def _course_levels_map():
+    global _COURSE_LEVELS_CACHE
+    if _COURSE_LEVELS_CACHE is not None:
+        return _COURSE_LEVELS_CACHE
+    levels = {}
+    try:
+        path = os.path.join(os.path.dirname(__file__), 'static', 'read-ahead.json')
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+        for faculty in data.get('faculties', []):
+            for programme in faculty.get('programmes', []):
+                for level in programme.get('levels', []):
+                    try:
+                        lv = int(level.get('level'))
+                    except (TypeError, ValueError):
+                        continue
+                    for semester in level.get('semesters', []):
+                        for course in semester.get('courses', []):
+                            code = str(course.get('code', '')).strip().upper().replace(' ', '')
+                            if code:
+                                levels.setdefault(code, set()).add(lv)
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    _COURSE_LEVELS_CACHE = levels
+    return levels
+
+def exam_mode_for_course(course_code):
+    """Return 'theory' (POP), 'mcq' (e-exam), 'gst302' or 'existing'."""
+    code = (course_code or '').strip().upper().replace(' ', '')
+    if not code:
+        return 'mcq'
+    if code == 'GST302':
+        return 'gst302'
+    if code.startswith('GST') or code in ('NOU707', 'NOU807'):
+        return 'mcq'
+    title = (load_learning_course_catalogue().get(code) or '').lower()
+    if any(k in title for k in ('project', 'seminar', 'siwes', 'teaching practice',
+                                 'media attachment', 'industrial training')):
+        return 'existing'
+    if code[:3] in _LAW_PREFIXES:
+        return 'theory'
+    levels = _course_levels_map().get(code)
+    if levels:
+        # Lowest listed level: a course also taken at 100/200 keeps e-exam
+        # practice; pure 300+ courses are POP.
+        return 'theory' if min(levels) >= 300 else 'mcq'
+    m = re.search(r'(\d)', code)
+    if m and int(m.group(1)) >= 3:
+        return 'theory'
+    return 'mcq'
+
+def _theory_ai_call(messages, max_tokens=3000):
+    api_key = os.environ.get('GROQ_API_KEY') or os.environ.get('OPENAI_API_KEY')
+    if not api_key:
+        return None, 'AI marking is not configured yet. Please contact the administrator.'
+    use_groq = bool(os.environ.get('GROQ_API_KEY'))
+    url = ('https://api.groq.com/openai/v1/chat/completions' if use_groq
+           else 'https://api.openai.com/v1/chat/completions')
+    model = (os.environ.get('GROQ_MODEL', 'llama-3.3-70b-versatile') if use_groq
+             else os.environ.get('OPENAI_MODEL', 'gpt-4o-mini'))
+    try:
+        resp = requests.post(url, headers={'Authorization': f'Bearer {api_key}'},
+                             json={'model': model, 'messages': messages,
+                                   'temperature': 0.3, 'max_tokens': max_tokens,
+                                   'response_format': {'type': 'json_object'}},
+                             timeout=(5, 90))
+        if resp.status_code != 200:
+            app.logger.warning('Theory AI HTTP %s', resp.status_code)
+            return None, 'Mr Fish is temporarily unavailable. Please try again.'
+        content = resp.json()['choices'][0]['message']['content'].strip()
+        return _ai_lecturer_parse_json(content), None
+    except Exception:
+        app.logger.exception('Theory AI call failed')
+        return None, 'Mr Fish is temporarily unavailable. Please try again.'
+
+def _theory_material_text(code):
+    c_code, c_title, local_path, urls = _resolve_material(code)
+    path = local_path or _fetch_and_cache_pdf(code, urls)
+    if not path or not os.path.exists(path):
+        return c_title, ''
+    pages, err = _extract_pdf_text(path, max_pages=None)
+    if err or not pages:
+        return c_title, ''
+    return c_title, '\n'.join(pages)
+
+@app.route('/materials/<course_code>/theory')
+@login_required
+def theory_practice(course_code):
+    code = (course_code or '').strip().upper()
+    mode = exam_mode_for_course(code)
+    if mode == 'mcq':
+        return redirect(url_for('launch_course_mock_exam', course_code=code))
+    title = load_learning_course_catalogue().get(code, '')
+    return render_template('student/theory_practice.html', course_code=code,
+                           course_title=title, mode=mode,
+                           credit_units=_course_units_map().get(code, 2))
+
+@app.route('/materials/<course_code>/theory/generate', methods=['POST'])
+@login_required
+def theory_generate(course_code):
+    code = (course_code or '').strip().upper()
+    if exam_mode_for_course(code) not in ('theory', 'gst302'):
+        return jsonify({'error': 'This course uses e-exam MCQ practice.'}), 400
+    title, text = _theory_material_text(code)
+    if len(text.strip()) < 500:
+        return jsonify({'error': 'Course material text could not be read, so no theory paper was generated. Please try again later.'}), 503
+    prompt = (
+        f"Set a NOUN pen-on-paper theory examination paper for {code} {title or ''} "
+        "using ONLY the course material excerpt below. Follow this exact format: "
+        "Question 1 compulsory, 30 marks, with sub-questions (a),(b),(c),(d); "
+        "Questions 2, 3 and 4, 20 marks each, each with sub-questions (a),(b),(c). "
+        "Student answers Q1 and any 2 of Q2-Q4 in 2 hours. Questions must test "
+        "understanding/application like real NOUN POP papers, not copy headings. "
+        "Return ONLY JSON: {\"questions\":[{\"number\":1,\"marks\":30,"
+        "\"parts\":[\"(a) ...\",\"(b) ...\"],\"model_points\":[\"point\",...]}, ... 4 questions]}. "
+        "model_points are the marking-scheme points from the material for each question.\n\n"
+        "COURSE MATERIAL:\n" + text[:60000])
+    data, err = _theory_ai_call([{'role': 'user', 'content': prompt}])
+    questions = (data or {}).get('questions') or []
+    if err or len(questions) != 4:
+        return jsonify({'error': err or 'Could not generate a complete theory paper. Please try again.'}), 503
+    # Keep marking scheme server-side in session; send questions only.
+    session[f'theory_{code}'] = questions
+    public = [{'number': q.get('number'), 'marks': q.get('marks'),
+               'parts': q.get('parts') or []} for q in questions]
+    return jsonify({'questions': public, 'duration_minutes': 120,
+                    'instruction': 'Answer compulsory Question 1 (30 marks) and any 2 questions (20 marks each). Time allowed: 2 hours.'})
+
+@app.route('/materials/<course_code>/theory/mark', methods=['POST'])
+@login_required
+def theory_mark(course_code):
+    code = (course_code or '').strip().upper()
+    questions = session.get(f'theory_{code}')
+    if not questions:
+        return jsonify({'error': 'Generate the theory paper first.'}), 400
+    answers = (request.get_json(silent=True) or {}).get('answers') or {}
+    # answers: {"1": "...", "2": "...", "4": "..."} Q1 + exactly 2 others
+    chosen = sorted(int(k) for k in answers if str(k).isdigit() and str(answers[k]).strip())
+    if 1 not in chosen or len([c for c in chosen if c in (2, 3, 4)]) != 2:
+        return jsonify({'error': 'Answer compulsory Question 1 and exactly 2 of Questions 2-4.'}), 400
+    title, text = _theory_material_text(code)
+    marking = []
+    for q in questions:
+        if q.get('number') in chosen:
+            marking.append({'number': q.get('number'), 'marks': q.get('marks'),
+                            'parts': q.get('parts'), 'model_points': q.get('model_points'),
+                            'student_answer': str(answers[str(q.get('number'))])[:12000]})
+    prompt = (
+        "You are Mr Fish, a NOUN lecturer marking a pen-on-paper theory script. "
+        "Mark each answer fairly against its model_points and the course material. "
+        "Award marks out of the question total, say what was good, what is missing, "
+        "and give model points. Do not award marks for points not in the answer. "
+        "Return ONLY JSON: {\"results\":[{\"number\":1,\"score\":0,\"marks\":30,"
+        "\"feedback\":\"...\",\"model_points\":[\"...\"]}],\"total\":0,\"total_marks\":70,"
+        "\"overall\":\"...\"}\n\nSCRIPT:\n" + json.dumps(marking) +
+        "\n\nCOURSE MATERIAL EXCERPT:\n" + text[:30000])
+    data, err = _theory_ai_call([{'role': 'user', 'content': prompt}])
+    if err or not (data or {}).get('results'):
+        return jsonify({'error': err or 'Marking failed. Please try again.'}), 503
+    data['review_all'] = [{'number': q.get('number'), 'marks': q.get('marks'),
+                           'parts': q.get('parts') or [],
+                           'model_points': q.get('model_points') or [],
+                           'answered': q.get('number') in chosen}
+                          for q in questions]
+    return jsonify(data)
+
+
 @app.route('/materials/<course_code>/mock')
 @login_required
 def launch_course_mock_exam(course_code):
@@ -2443,6 +2618,8 @@ def launch_course_mock_exam(course_code):
     On-demand entry point to start a mock CBT exam directly from a course material.
     Requires student registration / login.
     """
+    if request.args.get('mcq') != '1' and exam_mode_for_course(course_code) in ('theory', 'gst302'):
+        return redirect(url_for('theory_practice', course_code=course_code))
     exam, created = _get_or_create_course_mock_exam(course_code, current_user.id)
     if not exam:
         flash(f'We could not create a complete, quality-checked mock exam for {course_code.upper()}. Please ensure the course PDF contains selectable text and the AI question-generation API key (GROQ_API_KEY or OPENAI_API_KEY) is configured. No incomplete exam was published.', 'danger')
@@ -3688,6 +3865,8 @@ def exam_list():
         )
     
     exams = query.order_by(Exam.created_at.desc()).all()
+    if not current_user.is_teacher():
+        exams = [e for e in exams if exam_mode_for_course(e.course_code) not in ('theory', 'gst302')]
 
     # Collapse duplicate AI-QA-V3 auto-generated exams by course code in the
     # student catalogue; keep the newest one visible. Manual exams are preserved.
@@ -3717,6 +3896,8 @@ def exam_list():
 @login_required
 def exam_detail(exam_id):
     exam = Exam.query.get_or_404(exam_id)
+    if not current_user.is_teacher() and exam_mode_for_course(exam.course_code) in ('theory', 'gst302'):
+        return redirect(url_for('theory_practice', course_code=exam.course_code))
     if not exam.is_published and not current_user.is_teacher():
         flash('This exam is not available.', 'warning')
         return redirect(url_for('exam_list'))
@@ -3733,6 +3914,8 @@ def exam_detail(exam_id):
 @login_required
 def exam_instructions(exam_id):
     exam = Exam.query.get_or_404(exam_id)
+    if not current_user.is_teacher() and exam_mode_for_course(exam.course_code) == 'theory':
+        return redirect(url_for('theory_practice', course_code=exam.course_code))
     if not exam.is_published and not current_user.is_teacher():
         flash('This exam is not available.', 'warning')
         return redirect(url_for('exam_list'))
@@ -3746,6 +3929,8 @@ def exam_instructions(exam_id):
 @login_required
 def start_exam(exam_id):
     exam = Exam.query.get_or_404(exam_id)
+    if not current_user.is_teacher() and exam_mode_for_course(exam.course_code) == 'theory':
+        return redirect(url_for('theory_practice', course_code=exam.course_code))
     
     if not exam.is_published and not current_user.is_teacher():
         flash('This exam is not available.', 'warning')
@@ -3779,6 +3964,8 @@ def start_exam(exam_id):
 @login_required
 def take_exam(exam_id):
     exam = Exam.query.get_or_404(exam_id)
+    if not current_user.is_teacher() and exam_mode_for_course(exam.course_code) == 'theory':
+        return redirect(url_for('theory_practice', course_code=exam.course_code))
     
     # Check if exam was started
     exam_start = session.get('exam_start')

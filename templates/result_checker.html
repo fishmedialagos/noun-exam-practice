@@ -66,8 +66,7 @@ function checkResult() {
   const link = document.getElementById('fallbackLink');
   link.href = url;
   document.getElementById('fallback').style.display = 'block';
-  const win = window.open(url, '_blank', 'noopener,noreferrer');
-  if (!win) { window.location.href = url; }
+  window.open(url, '_blank', 'noopener,noreferrer');
 }
 document.getElementById('check').addEventListener('click', checkResult);
 input.addEventListener('keydown', function (e) {
