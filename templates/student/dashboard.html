@@ -3,7 +3,7 @@
 {% block content %}
 <div class="rounded-4 p-4 mb-3 text-white shadow-sm" style="background:#0b3d24;">
   <div class="small" style="opacity:.85;">NOUN Exam • MyLectureTime</div>
-  <h2 class="fw-bold mt-1 mb-1">{% if is_new_student %}Welcome to Progress, {{ (current_user.full_name or current_user.username).split()[0] }} 👋{% else %}Welcome back, {{ (current_user.full_name or current_user.username).split()[0] }} 👋{% endif %}</h2>
+  <h2 class="fw-bold mt-1 mb-1">{% if is_new_student %}Welcome to Progress, {{ (current_user.full_name or current_user.username).split()[0]|title }} 👋{% else %}Welcome back, {{ (current_user.full_name or current_user.username).split()[0]|title }} 👋{% endif %}</h2>
   {% if current_user.programme %}<div class="mb-2"><span class="badge rounded-pill" style="background:rgba(232,180,0,.18);border:1px solid #e8b400;color:#ffe27a;font-size:.85rem;">{{ current_user.programme }}{% if current_user.level %} • {{ current_user.level }}{% endif %}{% if current_user.semester_label %} • {{ current_user.semester_label }}{% endif %}</span></div>{% endif %}
   <p class="mb-3" style="opacity:.9;">Learn unit by unit with Mr Fish or Miss Bella. Practise like the real exam.</p>
   {% if not is_new_student %}<form method="post" action="{{ url_for('open_study_course') }}">
