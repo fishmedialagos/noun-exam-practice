@@ -2544,6 +2544,11 @@ def _theory_paper_path(code):
     safe = re.sub(r'[^A-Z0-9_-]', '', (code or '').strip().upper())
     return os.path.join(app.instance_path, 'theory_papers', f'{safe}.json')
 
+def _theory_expected_count(code):
+    # NOUN POP format: 3+ credit units = 5 questions, 2 units = 4.
+    # Question 1 compulsory in both.
+    return 5 if _course_units_map().get((code or '').strip().upper(), 2) >= 3 else 4
+
 def _valid_theory_questions(questions, expected=4):
     if not isinstance(questions, list) or len(questions) != expected:
         return False
@@ -2555,14 +2560,14 @@ def _valid_theory_questions(questions, expected=4):
             number = int(q.get('number')); marks = int(q.get('marks'))
         except (TypeError, ValueError):
             return False
-        if number not in (1, 2, 3, 4) or number in seen:
+        if number not in range(1, expected + 1) or number in seen:
             return False
         if marks != (30 if number == 1 else 20):
             return False
         if not [x for x in (q.get('parts') or []) if str(x).strip()]:
             return False
         seen.add(number)
-    return seen == {1, 2, 3, 4}
+    return seen == set(range(1, expected + 1))
 
 def _load_theory_paper(code):
     try:
@@ -2570,7 +2575,7 @@ def _load_theory_paper(code):
             questions = (json.load(f) or {}).get('questions')
     except (OSError, ValueError, TypeError, AttributeError):
         return None
-    return questions if _valid_theory_questions(questions) else None
+    return questions if _valid_theory_questions(questions, _theory_expected_count(code)) else None
 
 def _ensure_theory_paper(code):
     """Return (questions, error). Paper is built once per course and kept
@@ -2594,8 +2599,7 @@ def _ensure_theory_paper(code):
         title, text = _theory_material_text(code)
         if len(text.strip()) < 500:
             return None, 'Course material text could not be read, so no theory paper was generated. Please try again later.'
-        units = _course_units_map().get(code, 2)
-        total_q = 5 if units >= 3 else 4
+        total_q = _theory_expected_count(code)
         prompt = (
             f"Set a NOUN pen-on-paper theory examination paper for {code} {title or ''} "
             "using ONLY the course material excerpt below. Follow this exact format: "
@@ -2660,8 +2664,9 @@ def theory_mark(course_code):
     answers = (request.get_json(silent=True) or {}).get('answers') or {}
     # answers: {"1": "...", "2": "...", "4": "..."} Q1 + exactly 2 others
     chosen = sorted(int(k) for k in answers if str(k).isdigit() and str(answers[k]).strip())
-    if 1 not in chosen or len([c for c in chosen if c in (2, 3, 4)]) != 2:
-        return jsonify({'error': 'Answer compulsory Question 1 and exactly 2 of Questions 2-4.'}), 400
+    total_q = len(questions)
+    if 1 not in chosen or len([c for c in chosen if 2 <= c <= total_q]) != 2 or len(chosen) != 3:
+        return jsonify({'error': f'Answer compulsory Question 1 and exactly 2 of Questions 2-{total_q}.'}), 400
     title, text = _theory_material_text(code)
     marking = []
     for q in questions:

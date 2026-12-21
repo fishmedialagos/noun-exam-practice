@@ -35,7 +35,7 @@
 </div>
 <script>
 const CODE={{ course_code|tojson }};
-let timer=null,secondsLeft=7200;
+let timer=null,secondsLeft=7200,totalQuestions=4;
 function esc(s){const d=document.createElement('div');d.textContent=s||'';return d.innerHTML}
 function startTimer(){clearInterval(timer);secondsLeft=7200;
  timer=setInterval(()=>{secondsLeft--;const h=Math.floor(secondsLeft/3600),m=Math.floor(secondsLeft%3600/60),s=secondsLeft%60;
@@ -45,7 +45,7 @@ async function tpStart(){
  const st=document.getElementById('tpStatus');st.textContent='Mr Fish is setting your paper from the course material…';
  try{const r=await fetch('/materials/'+CODE+'/theory/generate',{method:'POST'});
   const j=await r.json();if(!r.ok)throw new Error(j.error||'Failed');
-  st.textContent=j.instruction;startTimer();
+  st.textContent=j.instruction;totalQuestions=j.questions.length;startTimer();
   document.getElementById('tpQuestions').innerHTML=j.questions.map(q=>
    `<div class="tp-q"><h3>Question ${q.number} (${q.marks} marks)${q.number===1?' — Compulsory':
      ' <label style="font-size:14px"><input type="checkbox" class="tpPick" value="'+q.number+'"> Answer this question</label>'}</h3>`+
@@ -61,7 +61,7 @@ async function tpStart(){
 document.getElementById('tpGen').onclick=tpStart;tpStart();
 document.getElementById('tpMark').onclick=async()=>{
  const picks=[...document.querySelectorAll('.tpPick:checked')].map(x=>x.value);
- if(picks.length!==2){alert('Tick exactly 2 questions from Questions 2-4.');return}
+ if(picks.length!==2){alert('Tick exactly 2 questions from Questions 2-'+totalQuestions+'.');return}
  const answers={'1':document.getElementById('ans1').value};
  picks.forEach(n=>answers[n]=document.getElementById('ans'+n).value);
  if(Object.values(answers).some(a=>!a.trim())){alert('Write answers for Question 1 and your 2 chosen questions.');return}
