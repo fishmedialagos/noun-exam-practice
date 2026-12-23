@@ -159,6 +159,7 @@
                                 <ul class="dropdown-menu">
                                     <li><a class="dropdown-item" href="{{ url_for('learning_hub') }}">MyLectureTime</a></li>
                                     <li><a class="dropdown-item" href="{{ url_for('course_materials') }}">Course Materials</a></li>
+                                    <li><a class="dropdown-item" href="{{ url_for('programmes_page') }}">NOUN Programmes</a></li>
                                     <li><a class="dropdown-item" href="{{ url_for('student_learning_progress') }}">My Progress</a></li>
                                 </ul>
                             </li>
@@ -175,6 +176,7 @@
                         <li class="nav-item"><a class="nav-link" href="https://learn.mylecturetime.com.ng" target="_blank" rel="noopener"><i class="bi bi-mortarboard me-1"></i>MyLectureTime</a></li>
                         <li class="nav-item"><a class="nav-link" href="{{ url_for('result_checker') }}"><i class="bi bi-clipboard-check me-1"></i>Check Result</a></li>
                         <li class="nav-item"><a class="nav-link" href="{{ url_for('fees_checker') }}"><i class="bi bi-cash-coin me-1"></i>School Fees</a></li>
+                        <li class="nav-item"><a class="nav-link" href="{{ url_for('programmes_page') }}"><i class="bi bi-grid me-1"></i>Programmes</a></li>
                         <li class="nav-item"><a class="nav-link" href="{{ url_for('eligibility_checker') }}"><i class="bi bi-patch-check me-1"></i>Am I Qualified?</a></li>
                         <li class="nav-item"><a class="nav-link" href="{{ url_for('advertise_page') }}"><i class="bi bi-megaphone me-1"></i>Advertise</a></li>
                     {% endif %}
@@ -237,7 +239,7 @@
     <footer class="text-center">
         <div class="container">
             <p class="mb-0">NOUN Exam &copy; 2026 &mdash; An independent learning resource for NOUN students. Not an official NOUN portal.</p>
-            <p class="mb-0"><a href="{{ url_for('about_page') }}">About</a> &middot; <a href="{{ url_for('advertise_page') }}">Advertise With Us</a> &middot; <a href="{{ url_for('privacy_page') }}">Privacy Policy</a> &middot; <a href="mailto:fishmedialagos@gmail.com">Contact</a></p>
+            <p class="mb-0"><a href="{{ url_for('programmes_page') }}">NOUN Programmes</a> &middot; <a href="{{ url_for('about_page') }}">About</a> &middot; <a href="{{ url_for('advertise_page') }}">Advertise With Us</a> &middot; <a href="{{ url_for('privacy_page') }}">Privacy Policy</a> &middot; <a href="mailto:fishmedialagos@gmail.com">Contact</a></p>
         </div>
     </footer>
 

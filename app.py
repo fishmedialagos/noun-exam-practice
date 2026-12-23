@@ -133,7 +133,7 @@ def _require_dashboard_setup():
     if request.endpoint in (None, 'static', 'student_dashboard', 'logout',
                             'add_many_study_courses', 'open_study_course', 'confirm_current_semester',
                             'api_materials_search', 'index', 'login', 'register',
-                            'reset_password', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read', 'advertise_page', 'sitemap_xml', 'robots_txt'):
+                            'reset_password', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read', 'advertise_page', 'programmes_page', 'sitemap_xml', 'robots_txt'):
         return None
     if current_user.is_authenticated and not current_user.is_teacher() and (
             not getattr(current_user, 'onboarding_done', True)
@@ -156,6 +156,8 @@ SEO_PAGES = {
               "Upload O'level and documents to check if you qualify for a NOUN programme: 100 level, Direct Entry, PGD, MSc, Nursing and more."),
     'course_materials': ("NOUN Course Materials — Free e-Courseware Downloads | MyLectureTime",
               "Search and download official NOUN course materials by course code, faculty and programme."),
+    'programmes_page': ("NOUN Programmes — All Faculties & Departments | MyLectureTime",
+              "Browse NOUN programmes by faculty and department, search entry levels, download the programmes PDF and check if you qualify."),
     'advertise_page': ("Advertise With Us — Reach NOUN Students | MyLectureTime",
               "Advertise to NOUN students on MyLectureTime: homepage banner, result checker slot and sponsored posts. Chat on WhatsApp for rates."),
     'about_page': ("About MyLectureTime — Independent NOUN Student Companion",
@@ -168,7 +170,7 @@ def _seo_context():
     title, desc = SEO_PAGES.get(request.endpoint or '', (
         "NOUN Exam | MyLectureTime",
         "An independent learning companion for NOUN students: course reading, AI study support, flashcards, knowledge checks and revision tools."))
-    path = request.path if request.path in ('/', '/result', '/fees', '/eligibility', '/materials', '/advertise', '/about', '/privacy') else '/'
+    path = request.path if request.path in ('/', '/result', '/fees', '/eligibility', '/programmes', '/materials', '/advertise', '/about', '/privacy') else '/'
     return {'seo_title': title, 'seo_description': desc,
             'seo_canonical': 'https://mylecturetime.com.ng' + ('' if path == '/' else path),
             'seo_image': 'https://mylecturetime.com.ng/static/icon-512.png'}
@@ -1097,6 +1099,60 @@ def eligibility_read():
         return jsonify({'name': '', 'dob': '', 'subjects': [], 'qualification': ''})
 
 
+@app.route('/programmes')
+def programmes_page():
+    """Public programme menu built from the eligibility catalogue.
+
+    eligibility.json has 137 rows: exact duplicates (Business
+    Administration / Marketing split by entry level) and the BNSc
+    Nursing / BNSc Nursing Science name pair are merged, giving
+    134 programmes. Levels are unioned, never narrowed.
+    """
+    path = os.path.join(os.path.abspath(os.path.dirname(__file__)),
+                        'static', 'eligibility.json')
+    try:
+        with open(path, encoding='utf-8') as fh:
+            rows = json.load(fh)
+    except Exception:
+        rows = []
+    if isinstance(rows, dict):
+        rows = rows.get('programmes', [])
+    aliases = {'BNSc Nursing': 'BNSc Nursing Science'}
+    merged = {}
+    faculty_order = []
+    for row in rows:
+        faculty = (row.get('faculty') or '').strip()
+        department = (row.get('department') or '').strip()
+        programme = aliases.get((row.get('programme') or '').strip(),
+                                (row.get('programme') or '').strip())
+        if not faculty or not programme:
+            continue
+        if faculty not in faculty_order:
+            faculty_order.append(faculty)
+        key = (faculty, department, programme)
+        entry = merged.setdefault(key, {'faculty': faculty,
+                                        'department': department,
+                                        'programme': programme,
+                                        'levels': set()})
+        for level in row.get('levels') or []:
+            try:
+                entry['levels'].add(int(level))
+            except (TypeError, ValueError):
+                pass
+    programmes = sorted(merged.values(),
+                        key=lambda x: (faculty_order.index(x['faculty']),
+                                       x['department'].lower(),
+                                       x['programme'].lower()))
+    for entry in programmes:
+        entry['levels'] = sorted(entry['levels'])
+    faculties = [{'name': name,
+                  'count': sum(1 for x in programmes if x['faculty'] == name)}
+                 for name in faculty_order]
+    faculties = [f for f in faculties if f['count']]
+    return render_template('programmes.html', programmes=programmes,
+                           faculties=faculties)
+
+
 @app.route('/advertise')
 def advertise_page():
     return render_template('advertise.html')
@@ -1104,7 +1160,7 @@ def advertise_page():
 
 @app.route('/sitemap.xml')
 def sitemap_xml():
-    urls = ['/', '/result', '/fees', '/eligibility', '/materials', '/advertise', '/about', '/privacy']
+    urls = ['/', '/result', '/fees', '/eligibility', '/programmes', '/materials', '/advertise', '/about', '/privacy']
     body = ['<?xml version="1.0" encoding="UTF-8"?>',
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for u in urls:

@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}NOUN Programmes — All Faculties &amp; Departments | MyLectureTime{% endblock %}
+{% block content %}
+<div style="max-width:1100px;margin:auto;padding:8px">
+  <h1 style="font-size:28px;margin-bottom:6px">NOUN Programmes</h1>
+  <p class="text-muted" style="margin-bottom:16px">{{ programmes|length }} programmes across {{ faculties|length }} faculties. Search by programme or department, or filter by faculty.</p>
+
+  <div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-bottom:18px">
+    <div class="card"><div class="card-body">
+      <h5>📄 Download Programmes PDF</h5>
+      <p class="text-muted mb-2">Full list by faculty and department, with entry levels.</p>
+      <a href="{{ url_for('static', filename='noun-programmes.pdf') }}" download class="btn btn-noun btn-sm fw-bold">⬇ Download PDF</a>
+    </div></div>
+    <div class="card"><div class="card-body">
+      <h5>✅ Am I Qualified?</h5>
+      <p class="text-muted mb-2">Check your O'level and documents against a programme before you apply.</p>
+      <a href="{{ url_for('eligibility_checker') }}" class="btn btn-warning btn-sm fw-bold">Check Eligibility</a>
+    </div></div>
+  </div>
+
+  <label class="form-label fw-bold" for="progSearch">Search programmes</label>
+  <input id="progSearch" type="search" class="form-control form-control-lg mb-3" placeholder="e.g. Computer Science, Nursing, Accounting…" autocomplete="off">
+
+  <div id="facultyChips" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">
+    <button type="button" class="btn btn-sm btn-noun fw-bold faculty-chip" data-faculty="">All Faculties ({{ programmes|length }})</button>
+    {% for f in faculties %}
+    <button type="button" class="btn btn-sm btn-outline-success fw-bold faculty-chip" data-faculty="{{ f.name }}">{{ f.name }} ({{ f.count }})</button>
+    {% endfor %}
+  </div>
+
+  <p id="progCount" class="text-muted small" aria-live="polite"></p>
+
+  <div id="progGrid" style="display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">
+    {% for p in programmes %}
+    <article class="card prog-card" data-faculty="{{ p.faculty }}" data-search="{{ (p.programme ~ ' ' ~ p.department ~ ' ' ~ p.faculty)|lower }}">
+      <div class="card-body">
+        <h5 style="font-size:1rem;margin-bottom:6px">{{ p.programme }}</h5>
+        <p class="text-muted small mb-1">{{ p.department }}</p>
+        <p class="small mb-2"><span class="badge bg-success">{{ p.faculty }}</span></p>
+        {% if p.levels %}<p class="small mb-0">Entry levels: {{ p.levels|join(', ') }}</p>{% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+
+  <div id="progEmpty" class="card" style="display:none;margin-top:12px"><div class="card-body text-center">
+    <p class="mb-1 fw-bold">No programme found</p>
+    <p class="text-muted mb-0">Try a shorter search or choose All Faculties.</p>
+  </div></div>
+
+  <p class="text-muted small" style="margin-top:18px">Programme availability can change. Confirm on the NOUN portal before applying. MyLectureTime is an independent student companion, not an official NOUN portal.</p>
+</div>
+<script>
+(function () {
+  var search = document.getElementById('progSearch');
+  var chips = Array.prototype.slice.call(document.querySelectorAll('.faculty-chip'));
+  var cards = Array.prototype.slice.call(document.querySelectorAll('.prog-card'));
+  var count = document.getElementById('progCount');
+  var empty = document.getElementById('progEmpty');
+  var faculty = '';
+
+  function applyFilter() {
+    var q = (search.value || '').trim().toLowerCase();
+    var shown = 0;
+    cards.forEach(function (card) {
+      var okFaculty = !faculty || card.getAttribute('data-faculty') === faculty;
+      var okSearch = !q || card.getAttribute('data-search').indexOf(q) !== -1;
+      var show = okFaculty && okSearch;
+      card.style.display = show ? '' : 'none';
+      if (show) shown += 1;
+    });
+    count.textContent = 'Showing ' + shown + ' of ' + cards.length + ' programmes';
+    empty.style.display = shown ? 'none' : '';
+  }
+
+  chips.forEach(function (chip) {
+    chip.addEventListener('click', function () {
+      faculty = chip.getAttribute('data-faculty') || '';
+      chips.forEach(function (c) {
+        c.classList.remove('btn-noun');
+        c.classList.add('btn-outline-success');
+      });
+      chip.classList.remove('btn-outline-success');
+      chip.classList.add('btn-noun');
+      applyFilter();
+    });
+  });
+  search.addEventListener('input', applyFilter);
+  applyFilter();
+})();
+</script>
+{% endblock %}
