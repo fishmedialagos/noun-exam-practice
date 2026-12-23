@@ -44,10 +44,12 @@
   .pm-card-title { font-size: 1.12rem; font-weight: 800; line-height: 1.25; margin: 0 0 4px; }
   .pm-card-title a { color: #111827; text-decoration: none; }
   .pm-card-dept { color: #6b7280; font-size: .95rem; margin: 0; }
-  .pm-card-foot { margin-top: auto; padding-top: 16px; display: flex; justify-content: space-between; align-items: center; }
-  .pm-entry { color: #e85d04; font-weight: 800; font-size: .95rem; }
-  .pm-entry-prefix { display: inline; }
+  .pm-card-foot { margin-top: auto; padding-top: 16px; display: flex; justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .pm-entry-prefix { color: #c24e02; font-weight: 800; font-size: .95rem; margin-right: 2px; }
+  .pm-entry-pill { display: inline-block; background: #fff3e8; border: 1.5px solid #e85d04; color: #c24e02; font-weight: 800; font-size: .95rem; line-height: 1; border-radius: 999px; padding: 9px 22px; text-decoration: none; min-width: 68px; text-align: center; box-sizing: border-box; }
+  .pm-entry-pill:hover, .pm-entry-pill:focus, .pm-entry-pill:active { background: #e85d04; color: #fff; text-decoration: none; }
   .pm-chevron { color: #6b7280; font-weight: 800; font-size: 1.1rem; }
+  .pm-pdf-card .pm-card-foot { justify-content: space-between; }
   .pm-share { color: #e85d04; font-weight: 800; font-size: .95rem; text-decoration: none; }
   .pm-share:hover { color: #c24e02; text-decoration: underline; }
   .pm-empty { border: 1px solid #e5e7eb; border-radius: 14px; padding: 26px; text-align: center; color: #6b7280; }
@@ -79,9 +81,9 @@
     .pm-grid { grid-template-columns: 1fr; gap: 14px; }
     .pm-card { min-height: 0; padding: 16px 18px 14px 22px; }
     .pm-card-title { font-size: 1.05rem; }
-    .pm-card-foot { justify-content: flex-end; padding-top: 10px; }
-    .pm-entry { background: #fff3e8; border-radius: 999px; padding: 5px 18px; font-size: .85rem; min-width: 92px; text-align: center; }
-    .pm-entry-prefix, .pm-chevron { display: none; }
+    .pm-card-foot { justify-content: flex-start; padding-top: 12px; }
+    .pm-entry-pill { padding: 9px 20px; font-size: .92rem; }
+    .pm-chevron { display: none; }
     .pm-pdf-card .pm-card-foot { justify-content: flex-end; }
     .pm-share { background: #fff3e8; border-radius: 999px; padding: 5px 18px; font-size: .85rem; }
     .pm-cta { background: #e85d04; border-radius: 12px; padding: 16px; }
@@ -95,8 +97,8 @@
 <div class="pm">
   <h1>NOUN Programmes</h1>
   <p class="pm-sub">
-    <span class="pm-sub-desktop">{{ programmes|length }} programmes across {{ faculties|length }} faculties — tap a programme to check requirements</span>
-    <span class="pm-sub-mobile">Find your programme</span>
+    <span class="pm-sub-desktop">{{ programmes|length }} programmes across {{ faculties|length }} faculties — tap your entry level to check requirements</span>
+    <span class="pm-sub-mobile">Tap your entry level</span>
   </p>
 
   <div class="pm-search">
@@ -129,16 +131,19 @@
 
       <div class="pm-grid" id="progGrid">
         {% for p in programmes %}
-        <a class="pm-card prog-card" href="{{ url_for('eligibility_checker') }}"
+        <article class="pm-card prog-card"
            data-faculty="{{ p.faculty }}"
            data-search="{{ (p.programme ~ ' ' ~ p.department ~ ' ' ~ p.faculty)|lower }}">
-          <span class="pm-card-title">{{ p.programme }}</span>
-          <span class="pm-card-dept">{{ p.department }}</span>
-          <span class="pm-card-foot">
-            <span class="pm-entry"><span class="pm-entry-prefix">Entry: </span>{{ p.entry_label }}</span>
-            <span class="pm-chevron" aria-hidden="true">›</span>
-          </span>
-        </a>
+          <h3 class="pm-card-title"><a href="{{ url_for('eligibility_checker', programme=p.programme, entry=p.entry_links[0].entry) }}">{{ p.programme }}</a></h3>
+          <p class="pm-card-dept">{{ p.department }}</p>
+          <div class="pm-card-foot">
+            <span class="pm-entry-prefix">Entry:</span>
+            {% for link in p.entry_links %}
+            <a class="pm-entry-pill" href="{{ url_for('eligibility_checker', programme=p.programme, entry=link.entry) }}"
+               aria-label="Check eligibility for {{ p.programme }}, entry {{ link.label }}">{{ link.label }}</a>
+            {% endfor %}
+          </div>
+        </article>
         {% endfor %}
 
         <article class="pm-card pm-pdf-card" id="progPdfCard">

@@ -1176,6 +1176,27 @@ def programmes_page():
         else:
             prefix = entry['programme'].split()[0] if entry['programme'] else ''
             entry['entry_label'] = {'MPhil/Phd': 'MPhil/PhD'}.get(prefix, prefix)
+        # Clickable entry pills (approved preview): every entry route
+        # deep-links to Eligibility with programme + entry preselected.
+        # 100/200/300 = undergraduate levels, 700 = PGD, 800 = masters
+        # (label keeps the real award: MSc/MA/MEd/MBA/MPA/MMGS/CEMBA/
+        # CEMPA, all checked under the MSc entry type) or MPhil/PhD.
+        # Nursing is its own entry type, so it gets one Nursing pill
+        # instead of 200/300 pills.
+        prefix = entry['programme'].split()[0] if entry['programme'] else ''
+        if 'nurs' in entry['programme'].lower():
+            entry['entry_links'] = [{'label': 'Nursing', 'entry': 'nursing'}]
+        elif ug:
+            entry['entry_links'] = [{'label': level, 'entry': level}
+                                    for level in ug]
+        elif 700 in entry['levels']:
+            entry['entry_links'] = [{'label': 'PGD', 'entry': 'pgd'}]
+        elif prefix.lower().startswith('mphil'):
+            entry['entry_links'] = [{'label': 'MPhil/PhD',
+                                     'entry': 'mphil-phd'}]
+        else:
+            entry['entry_links'] = [{'label': prefix or 'MSc',
+                                     'entry': 'msc'}]
     faculties = []
     for name, label, short, heading in faculty_meta:
         count = sum(1 for x in programmes if x['faculty'] == name)
