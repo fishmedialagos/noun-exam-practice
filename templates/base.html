@@ -114,21 +114,69 @@
             background: #f8d7da !important;
             border-color: #dc3545 !important;
         }
+
+        /* Short public nav (nav-short2 preview): 9 items, Advertise footer-only */
+        .navbar.short-navbar { background: #004d33 !important; padding: 10px 0; }
+        .navbar.short-navbar .container { max-width: 1240px; }
+        .navbar.short-navbar .navbar-brand { font-size: 1.35rem; margin-right: 1.2rem; }
+        .short-nav-main, .short-nav-actions { gap: .35rem; }
+        .short-navbar .nav-link { padding: .5rem .55rem !important; font-size: 1rem; white-space: nowrap; }
+        .short-navbar .nav-link:hover { color: #fff !important; opacity: .85; }
+        .short-navbar .sn-pill .nav-link { background: #007a4d; border-radius: 999px; font-weight: 700; padding: .38rem .85rem !important; margin: 0 .15rem; }
+        .short-navbar .sn-pill .nav-link:hover { background: #00945e; opacity: 1; }
+        .short-navbar .sn-join .nav-link { border: 1.5px solid #fff; border-radius: 8px; font-weight: 700; padding: .35rem .85rem !important; margin-left: .35rem; }
+        .sn-chevron { display: none; }
+        footer { background: #eef3ee; color: #444; }
+        .footer-links a { color: #004d33; font-weight: 700; text-decoration: none; margin: 0 .45rem; }
+        .footer-links a:hover { text-decoration: underline; }
+        @media (max-width: 991.98px) {
+            .navbar.short-navbar { padding: 0; }
+            .navbar.short-navbar .container { max-width: none; padding-left: 18px; padding-right: 18px; }
+            .navbar.short-navbar .navbar-brand { padding: 14px 0; }
+            .navbar.short-navbar .navbar-toggler { border: 0; box-shadow: none; padding: 4px 2px; }
+            .navbar.short-navbar .navbar-toggler-icon { filter: brightness(0) invert(1); }
+            .short-nav-collapse { background: #fff; margin-left: -18px; margin-right: -18px; padding: 18px; }
+            .short-nav-collapse.show, .short-nav-collapse.collapsing { display: flex; flex-wrap: wrap; column-gap: 10px; }
+            .short-nav-main, .short-nav-actions { display: contents; }
+            .short-nav-collapse .sn-pill { order: 1; margin-bottom: 14px; }
+            .short-nav-collapse .sn-pill .nav-link { background: #fdeadd; color: #c2510a !important; border: 1px solid #f0a35e; border-radius: 999px; padding: .45rem .8rem !important; margin: 0; font-size: .95rem; font-weight: 700; }
+            .short-nav-collapse .sn-list { order: 2; width: 100%; }
+            .short-nav-collapse .sn-list .nav-link { color: #1a1a1a !important; display: flex; justify-content: space-between; align-items: center; padding: 14px 2px !important; border-bottom: 1px solid #e3e8e3; font-size: 1.05rem; }
+            .short-nav-collapse .sn-chevron { display: inline; color: #888; }
+            .short-nav-collapse .sn-login, .short-nav-collapse .sn-join { order: 3; width: calc(50% - 5px); margin-top: 18px; }
+            .short-nav-collapse .sn-login .nav-link { border: 1.5px solid #004d33; border-radius: 10px; color: #004d33 !important; font-weight: 700; text-align: center; padding: 12px !important; }
+            .short-nav-collapse .sn-join .nav-link { background: #ef7d1a; border: 1.5px solid #ef7d1a; border-radius: 10px; color: #fff !important; font-weight: 700; text-align: center; padding: 12px !important; margin-left: 0; }
+        }
     </style>
     {% block extra_css %}{% endblock %}
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-Q7967PZ0YC"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','G-Q7967PZ0YC');</script>
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg navbar-dark sticky-top">
+    <nav class="navbar navbar-expand-lg navbar-dark sticky-top{% if request.endpoint == 'programmes_page' and not current_user.is_authenticated %} pm-nav{% elif not current_user.is_authenticated %} short-navbar{% endif %}">
         <div class="container">
-            <a class="navbar-brand fw-bold" href="{{ url_for('index') }}">
-                <i class="bi bi-mortarboard-fill me-2"></i>NOUN Exam
-            </a>
+            {% if request.endpoint == 'programmes_page' and not current_user.is_authenticated %}
+            <a class="navbar-brand fw-bold" href="{{ url_for('index') }}">MyLectureTime</a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu" aria-controls="navMenu" aria-expanded="false" aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="navMenu">
-                <ul class="navbar-nav me-auto align-items-lg-center">
+                <ul class="navbar-nav ms-auto align-items-lg-center pm-nav-links">
+                    <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}">Home</a></li>
+                    <li class="nav-item"><a class="nav-link fw-bold" href="{{ url_for('programmes_page') }}" aria-current="page">Programmes</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{{ url_for('fees_checker') }}">Fees</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{{ url_for('result_checker') }}">Result</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{{ url_for('eligibility_checker') }}">Eligibility</a></li>
+                </ul>
+            </div>
+            {% else %}
+            <a class="navbar-brand fw-bold" href="{{ url_for('index') }}">
+                {% if current_user.is_authenticated %}<i class="bi bi-mortarboard-fill me-2"></i>{% endif %}NOUN Exam
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu" aria-controls="navMenu" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse{% if not current_user.is_authenticated %} short-nav-collapse{% endif %}" id="navMenu">
+                <ul class="navbar-nav me-auto align-items-lg-center{% if not current_user.is_authenticated %} short-nav-main{% endif %}">
                     {% if current_user.is_authenticated %}
                         {% if current_user.is_teacher() %}
                             <li class="nav-item">
@@ -172,16 +220,15 @@
                             </li>
                         {% endif %}
                     {% else %}
-                        <li class="nav-item"><a class="nav-link" href="{{ url_for('course_materials') }}"><i class="bi bi-book me-1"></i>Course Materials</a></li>
-                        <li class="nav-item"><a class="nav-link" href="https://learn.mylecturetime.com.ng" target="_blank" rel="noopener"><i class="bi bi-mortarboard me-1"></i>MyLectureTime</a></li>
-                        <li class="nav-item"><a class="nav-link" href="{{ url_for('result_checker') }}"><i class="bi bi-clipboard-check me-1"></i>Check Result</a></li>
-                        <li class="nav-item"><a class="nav-link" href="{{ url_for('fees_checker') }}"><i class="bi bi-cash-coin me-1"></i>School Fees</a></li>
-                        <li class="nav-item"><a class="nav-link" href="{{ url_for('programmes_page') }}"><i class="bi bi-grid me-1"></i>Programmes</a></li>
-                        <li class="nav-item"><a class="nav-link" href="{{ url_for('eligibility_checker') }}"><i class="bi bi-patch-check me-1"></i>Am I Qualified?</a></li>
-                        <li class="nav-item"><a class="nav-link" href="{{ url_for('advertise_page') }}"><i class="bi bi-megaphone me-1"></i>Advertise</a></li>
+                        <li class="nav-item sn-list"><a class="nav-link" href="{{ url_for('course_materials') }}">Materials<span class="sn-chevron" aria-hidden="true">&gt;</span></a></li>
+                        <li class="nav-item sn-list"><a class="nav-link" href="https://learn.mylecturetime.com.ng" target="_blank" rel="noopener">Learn<span class="sn-chevron" aria-hidden="true">&gt;</span></a></li>
+                        <li class="nav-item sn-list"><a class="nav-link" href="{{ url_for('programmes_page') }}">Programmes<span class="sn-chevron" aria-hidden="true">&gt;</span></a></li>
+                        <li class="nav-item sn-pill"><a class="nav-link" href="{{ url_for('result_checker') }}">Result</a></li>
+                        <li class="nav-item sn-pill"><a class="nav-link" href="{{ url_for('fees_checker') }}">Fees</a></li>
+                        <li class="nav-item sn-pill"><a class="nav-link" href="{{ url_for('eligibility_checker') }}">Qualified</a></li>
                     {% endif %}
                 </ul>
-                <ul class="navbar-nav align-items-lg-center">
+                <ul class="navbar-nav align-items-lg-center{% if not current_user.is_authenticated %} short-nav-actions{% endif %}">
                     {% if current_user.is_authenticated %}
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
@@ -198,12 +245,13 @@
                             </ul>
                         </li>
                     {% else %}
-                        <li class="nav-item"><a class="nav-link" href="{{ url_for('login') }}">Student Login</a></li>
-                        <li class="nav-item"><a class="nav-link" href="{{ url_for('staff_login') }}"><i class="bi bi-shield-lock me-1"></i>Staff Portal</a></li>
-                        <li class="nav-item ms-lg-2"><a class="btn btn-outline-light btn-sm px-3" href="{{ url_for('register') }}">Register</a></li>
+                        <li class="nav-item sn-list"><a class="nav-link" href="{{ url_for('staff_login') }}">Staff<span class="sn-chevron" aria-hidden="true">&gt;</span></a></li>
+                        <li class="nav-item sn-login"><a class="nav-link" href="{{ url_for('login') }}">Login</a></li>
+                        <li class="nav-item sn-join"><a class="nav-link" href="{{ url_for('register') }}">Join</a></li>
                     {% endif %}
                 </ul>
             </div>
+            {% endif %}
         </div>
     </nav>
 
@@ -239,7 +287,7 @@
     <footer class="text-center">
         <div class="container">
             <p class="mb-0">NOUN Exam &copy; 2026 &mdash; An independent learning resource for NOUN students. Not an official NOUN portal.</p>
-            <p class="mb-0"><a href="{{ url_for('programmes_page') }}">NOUN Programmes</a> &middot; <a href="{{ url_for('about_page') }}">About</a> &middot; <a href="{{ url_for('advertise_page') }}">Advertise With Us</a> &middot; <a href="{{ url_for('privacy_page') }}">Privacy Policy</a> &middot; <a href="mailto:fishmedialagos@gmail.com">Contact</a></p>
+            <p class="mb-0 footer-links"><a href="{{ url_for('about_page') }}">About</a><a href="{{ url_for('privacy_page') }}">Privacy</a><a href="{{ url_for('advertise_page') }}">Advertise With Us</a><a href="mailto:fishmedialagos@gmail.com">Contact</a></p>
         </div>
     </footer>
 

@@ -1107,6 +1107,9 @@ def programmes_page():
     Administration / Marketing split by entry level) and the BNSc
     Nursing / BNSc Nursing Science name pair are merged, giving
     134 programmes. Levels are unioned, never narrowed.
+    Display order/labels match the approved programme-menu preview:
+    faculties in preview order, Migration Studies last, entry shown
+    as levels for undergraduate and PGD/MSc/MA etc. for postgraduate.
     """
     path = os.path.join(os.path.abspath(os.path.dirname(__file__)),
                         'static', 'eligibility.json')
@@ -1118,8 +1121,22 @@ def programmes_page():
     if isinstance(rows, dict):
         rows = rows.get('programmes', [])
     aliases = {'BNSc Nursing': 'BNSc Nursing Science'}
+    # (data faculty, sidebar label, mobile chip label, heading)
+    faculty_meta = [
+        ('Agricultural Sciences', 'Agricultural Sciences', 'Agricultural', 'Faculty of Agricultural Sciences'),
+        ('Arts', 'Arts', 'Arts', 'Faculty of Arts'),
+        ('Computing', 'Computing', 'Computing', 'Faculty of Computing'),
+        ('Education', 'Education', 'Education', 'Faculty of Education'),
+        ('Health Sciences', 'Health Sciences', 'Health', 'Faculty of Health Sciences'),
+        ('Management Sciences', 'Management Sciences', 'Management', 'Faculty of Management Sciences'),
+        ('Science', 'Science', 'Science', 'Faculty of Science'),
+        ('Social Sciences', 'Social Sciences', 'Social Sciences', 'Faculty of Social Sciences'),
+        ('Centre Of Excellence In Migration Studies', 'Migration Studies', 'Migration', 'Migration Studies'),
+    ]
+    meta = {name: (label, short, heading)
+            for name, label, short, heading in faculty_meta}
+    order = {name: i for i, (name, *_rest) in enumerate(faculty_meta)}
     merged = {}
-    faculty_order = []
     for row in rows:
         faculty = (row.get('faculty') or '').strip()
         department = (row.get('department') or '').strip()
@@ -1127,8 +1144,6 @@ def programmes_page():
                                 (row.get('programme') or '').strip())
         if not faculty or not programme:
             continue
-        if faculty not in faculty_order:
-            faculty_order.append(faculty)
         key = (faculty, department, programme)
         entry = merged.setdefault(key, {'faculty': faculty,
                                         'department': department,
@@ -1139,16 +1154,40 @@ def programmes_page():
                 entry['levels'].add(int(level))
             except (TypeError, ValueError):
                 pass
-    programmes = sorted(merged.values(),
-                        key=lambda x: (faculty_order.index(x['faculty']),
-                                       x['department'].lower(),
-                                       x['programme'].lower()))
+
+    def level_rank(entry):
+        levels = entry['levels']
+        if not levels:
+            return 9
+        lowest = min(levels)
+        return 0 if lowest <= 400 else (1 if lowest == 700 else 2)
+
+    programmes = sorted(
+        merged.values(),
+        key=lambda x: (order.get(x['faculty'], 99),
+                       x['department'].lower(),
+                       level_rank(x),
+                       x['programme'].lower()))
     for entry in programmes:
         entry['levels'] = sorted(entry['levels'])
-    faculties = [{'name': name,
-                  'count': sum(1 for x in programmes if x['faculty'] == name)}
-                 for name in faculty_order]
-    faculties = [f for f in faculties if f['count']]
+        ug = [str(level) for level in entry['levels'] if level <= 400]
+        if ug:
+            entry['entry_label'] = ' • '.join(ug)
+        else:
+            prefix = entry['programme'].split()[0] if entry['programme'] else ''
+            entry['entry_label'] = {'MPhil/Phd': 'MPhil/PhD'}.get(prefix, prefix)
+    faculties = []
+    for name, label, short, heading in faculty_meta:
+        count = sum(1 for x in programmes if x['faculty'] == name)
+        if count:
+            faculties.append({'name': name, 'label': label, 'short': short,
+                              'heading': heading, 'count': count})
+    # Any faculty in the data but not in the preview list still shows.
+    for name in sorted({x['faculty'] for x in programmes} - set(meta)):
+        faculties.append({
+            'name': name, 'label': name, 'short': name,
+            'heading': 'Faculty of ' + name,
+            'count': sum(1 for x in programmes if x['faculty'] == name)})
     return render_template('programmes.html', programmes=programmes,
                            faculties=faculties)
 

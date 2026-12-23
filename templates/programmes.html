@@ -1,91 +1,217 @@
 {% extends "base.html" %}
 {% block title %}NOUN Programmes — All Faculties &amp; Departments | MyLectureTime{% endblock %}
+{% block extra_css %}
+<style>
+  /* Programme menu — matches the approved preview exactly:
+     orange header, white page, faculty sidebar (desktop) / chips
+     (mobile), orange left-bar cards, PDF card, dark/orange CTA. */
+  body { background: #fff; }
+  main.container { max-width: 1180px; padding-left: 28px; padding-right: 28px; }
+  .navbar.pm-nav { background: #e85d04 !important; padding: 14px 0; }
+  .navbar.pm-nav .container { max-width: 1180px; padding-left: 28px; padding-right: 28px; }
+  .navbar.pm-nav .navbar-brand { font-size: 1.35rem; letter-spacing: .2px; }
+  .navbar.pm-nav .pm-nav-links { gap: 34px; }
+  .navbar.pm-nav .nav-link { font-size: .98rem; padding: 0 !important; }
+  .navbar.pm-nav .navbar-toggler { border: 0; box-shadow: none; padding: 4px 2px; }
+  .navbar.pm-nav .navbar-toggler-icon { filter: brightness(0) invert(1); }
+
+  .pm { color: #111827; font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  .pm h1 { font-size: 2.35rem; font-weight: 800; letter-spacing: -.5px; margin: 10px 0 4px; }
+  .pm-sub { color: #6b7280; font-size: 1.05rem; margin: 0 0 20px; }
+  .pm-sub-mobile { display: none; }
+  .pm-search { position: relative; margin-bottom: 26px; }
+  .pm-search .pm-search-icon { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); color: #6b7280; font-size: 1.05rem; pointer-events: none; }
+  .pm-search input { width: 100%; box-sizing: border-box; border: 1px solid #d1d5db; border-radius: 14px; background: #f9fafb; padding: 15px 18px 15px 48px; font-size: 1.02rem; color: #111827; outline: none; }
+  .pm-search input:focus { border-color: #e85d04; background: #fff; box-shadow: 0 0 0 3px rgba(232,93,4,.15); }
+  .pm-search input::placeholder { color: #6b7280; }
+
+  .pm-layout { display: grid; grid-template-columns: 300px 1fr; gap: 34px; align-items: start; }
+  .pm-faculties-label { color: #6b7280; font-size: .82rem; font-weight: 700; letter-spacing: 1.2px; margin: 6px 0 12px; }
+  .pm-faculty { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; border: 0; background: #f9fafb; color: #111827; border-radius: 12px; padding: 13px 16px; margin-bottom: 9px; font-size: .98rem; cursor: pointer; }
+  .pm-faculty .pm-count { color: #6b7280; font-weight: 700; }
+  .pm-faculty:hover { background: #fff3e8; }
+  .pm-faculty.active { background: #e85d04; color: #fff; font-weight: 700; }
+  .pm-faculty.active .pm-count { color: #fff; }
+
+  .pm-chips { display: none; }
+  .pm-heading-row { display: flex; align-items: baseline; gap: 26px; margin: 2px 0 18px; }
+  .pm-heading { font-size: 1.45rem; font-weight: 800; margin: 0; }
+  .pm-heading-count { color: #6b7280; font-size: .98rem; white-space: nowrap; }
+  .pm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .pm-card { position: relative; display: flex; flex-direction: column; min-height: 132px; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 18px 20px 16px 24px; color: #111827; text-decoration: none; }
+  .pm-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: #e85d04; border-radius: 14px 0 0 14px; }
+  a.pm-card:hover { color: #111827; border-color: #f3c39a; box-shadow: 0 4px 14px rgba(0,0,0,.06); }
+  .pm-card-title { font-size: 1.12rem; font-weight: 800; line-height: 1.25; margin: 0 0 4px; }
+  .pm-card-title a { color: #111827; text-decoration: none; }
+  .pm-card-dept { color: #6b7280; font-size: .95rem; margin: 0; }
+  .pm-card-foot { margin-top: auto; padding-top: 16px; display: flex; justify-content: space-between; align-items: center; }
+  .pm-entry { color: #e85d04; font-weight: 800; font-size: .95rem; }
+  .pm-entry-prefix { display: inline; }
+  .pm-chevron { color: #6b7280; font-weight: 800; font-size: 1.1rem; }
+  .pm-share { color: #e85d04; font-weight: 800; font-size: .95rem; text-decoration: none; }
+  .pm-share:hover { color: #c24e02; text-decoration: underline; }
+  .pm-empty { border: 1px solid #e5e7eb; border-radius: 14px; padding: 26px; text-align: center; color: #6b7280; }
+  .pm-cta { display: block; margin-top: 22px; background: #111827; color: #fff; text-align: center; font-weight: 800; font-size: 1.05rem; border-radius: 14px; padding: 18px 16px; text-decoration: none; }
+  .pm-cta:hover { color: #fff; background: #1f2937; }
+  .pm-cta-mobile { display: none; }
+  .pm-note { color: #9ca3af; font-size: .82rem; margin: 14px 2px 0; }
+
+  @media (max-width: 900px) {
+    main.container { padding-left: 18px; padding-right: 18px; }
+    .navbar.pm-nav .container { padding-left: 18px; padding-right: 18px; }
+    .navbar.pm-nav .pm-nav-links { gap: 6px; padding: 12px 0 6px; }
+    .navbar.pm-nav .nav-link { padding: 8px 0 !important; }
+    .pm h1 { font-size: 1.65rem; margin-top: 4px; }
+    .pm-sub { font-size: .98rem; margin-bottom: 14px; }
+    .pm-sub-desktop { display: none; }
+    .pm-sub-mobile { display: inline; }
+    .pm-search { margin-bottom: 16px; }
+    .pm-search input { padding: 13px 16px 13px 44px; border-radius: 12px; }
+    .pm-layout { grid-template-columns: 1fr; gap: 0; }
+    .pm-sidebar { display: none; }
+    .pm-chips { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 20px; }
+    .pm-chip { border: 0; background: #fff3e8; color: #e85d04; font-weight: 800; font-size: .92rem; border-radius: 999px; padding: 9px 16px; cursor: pointer; }
+    .pm-chip.active { background: #e85d04; color: #fff; }
+    .pm-heading-row { gap: 10px; margin-bottom: 14px; }
+    .pm-heading { font-size: 1rem; color: #6b7280; }
+    .pm-heading-count { font-size: .95rem; font-weight: 700; }
+    .pm-heading-count::before { content: "•  "; }
+    .pm-grid { grid-template-columns: 1fr; gap: 14px; }
+    .pm-card { min-height: 0; padding: 16px 18px 14px 22px; }
+    .pm-card-title { font-size: 1.05rem; }
+    .pm-card-foot { justify-content: flex-end; padding-top: 10px; }
+    .pm-entry { background: #fff3e8; border-radius: 999px; padding: 5px 18px; font-size: .85rem; min-width: 92px; text-align: center; }
+    .pm-entry-prefix, .pm-chevron { display: none; }
+    .pm-pdf-card .pm-card-foot { justify-content: flex-end; }
+    .pm-share { background: #fff3e8; border-radius: 999px; padding: 5px 18px; font-size: .85rem; }
+    .pm-cta { background: #e85d04; border-radius: 12px; padding: 16px; }
+    .pm-cta:hover { background: #c24e02; }
+    .pm-cta-desktop { display: none; }
+    .pm-cta-mobile { display: inline; }
+  }
+</style>
+{% endblock %}
 {% block content %}
-<div style="max-width:1100px;margin:auto;padding:8px">
-  <h1 style="font-size:28px;margin-bottom:6px">NOUN Programmes</h1>
-  <p class="text-muted" style="margin-bottom:16px">{{ programmes|length }} programmes across {{ faculties|length }} faculties. Search by programme or department, or filter by faculty.</p>
+<div class="pm">
+  <h1>NOUN Programmes</h1>
+  <p class="pm-sub">
+    <span class="pm-sub-desktop">{{ programmes|length }} programmes across {{ faculties|length }} faculties — tap a programme to check requirements</span>
+    <span class="pm-sub-mobile">Find your programme</span>
+  </p>
 
-  <div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-bottom:18px">
-    <div class="card"><div class="card-body">
-      <h5>📄 Download Programmes PDF</h5>
-      <p class="text-muted mb-2">Full list by faculty and department, with entry levels.</p>
-      <a href="{{ url_for('static', filename='noun-programmes.pdf') }}" download class="btn btn-noun btn-sm fw-bold">⬇ Download PDF</a>
-    </div></div>
-    <div class="card"><div class="card-body">
-      <h5>✅ Am I Qualified?</h5>
-      <p class="text-muted mb-2">Check your O'level and documents against a programme before you apply.</p>
-      <a href="{{ url_for('eligibility_checker') }}" class="btn btn-warning btn-sm fw-bold">Check Eligibility</a>
-    </div></div>
+  <div class="pm-search">
+    <span class="pm-search-icon" aria-hidden="true">🔍</span>
+    <input id="progSearch" type="search" placeholder="Search programme, faculty or department..." autocomplete="off" aria-label="Search programmes">
   </div>
 
-  <label class="form-label fw-bold" for="progSearch">Search programmes</label>
-  <input id="progSearch" type="search" class="form-control form-control-lg mb-3" placeholder="e.g. Computer Science, Nursing, Accounting…" autocomplete="off">
+  <div class="pm-layout">
+    <aside class="pm-sidebar" aria-label="Faculties">
+      <p class="pm-faculties-label">FACULTIES</p>
+      {% for f in faculties %}
+      <button type="button" class="pm-faculty faculty-btn{% if f.name == 'Computing' %} active{% endif %}" data-faculty="{{ f.name }}" data-heading="{{ f.heading }}">
+        <span>{{ f.label }}</span><span class="pm-count">{{ f.count }}</span>
+      </button>
+      {% endfor %}
+    </aside>
 
-  <div id="facultyChips" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">
-    <button type="button" class="btn btn-sm btn-noun fw-bold faculty-chip" data-faculty="">All Faculties ({{ programmes|length }})</button>
-    {% for f in faculties %}
-    <button type="button" class="btn btn-sm btn-outline-success fw-bold faculty-chip" data-faculty="{{ f.name }}">{{ f.name }} ({{ f.count }})</button>
-    {% endfor %}
-  </div>
-
-  <p id="progCount" class="text-muted small" aria-live="polite"></p>
-
-  <div id="progGrid" style="display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">
-    {% for p in programmes %}
-    <article class="card prog-card" data-faculty="{{ p.faculty }}" data-search="{{ (p.programme ~ ' ' ~ p.department ~ ' ' ~ p.faculty)|lower }}">
-      <div class="card-body">
-        <h5 style="font-size:1rem;margin-bottom:6px">{{ p.programme }}</h5>
-        <p class="text-muted small mb-1">{{ p.department }}</p>
-        <p class="small mb-2"><span class="badge bg-success">{{ p.faculty }}</span></p>
-        {% if p.levels %}<p class="small mb-0">Entry levels: {{ p.levels|join(', ') }}</p>{% endif %}
+    <section>
+      <div class="pm-chips" aria-label="Faculties">
+        <button type="button" class="pm-chip faculty-chip" data-faculty="" data-heading="All Programmes">All</button>
+        {% for f in faculties %}
+        <button type="button" class="pm-chip faculty-chip{% if f.name == 'Computing' %} active{% endif %}" data-faculty="{{ f.name }}" data-heading="{{ f.heading }}">{{ f.short }}</button>
+        {% endfor %}
       </div>
-    </article>
-    {% endfor %}
+
+      <div class="pm-heading-row">
+        <h2 class="pm-heading" id="progHeading">Faculty of Computing</h2>
+        <span class="pm-heading-count" id="progCount" aria-live="polite"></span>
+      </div>
+
+      <div class="pm-grid" id="progGrid">
+        {% for p in programmes %}
+        <a class="pm-card prog-card" href="{{ url_for('eligibility_checker') }}"
+           data-faculty="{{ p.faculty }}"
+           data-search="{{ (p.programme ~ ' ' ~ p.department ~ ' ' ~ p.faculty)|lower }}">
+          <span class="pm-card-title">{{ p.programme }}</span>
+          <span class="pm-card-dept">{{ p.department }}</span>
+          <span class="pm-card-foot">
+            <span class="pm-entry"><span class="pm-entry-prefix">Entry: </span>{{ p.entry_label }}</span>
+            <span class="pm-chevron" aria-hidden="true">›</span>
+          </span>
+        </a>
+        {% endfor %}
+
+        <article class="pm-card pm-pdf-card" id="progPdfCard">
+          <h3 class="pm-card-title"><a href="{{ url_for('static', filename='noun-programmes.pdf') }}" download>Download Programme PDF</a></h3>
+          <p class="pm-card-dept">All {{ programmes|length }} programmes</p>
+          <div class="pm-card-foot">
+            <a class="pm-share" target="_blank" rel="noopener"
+               href="https://wa.me/?text={{ ('NOUN Programmes — all ' ~ programmes|length ~ ' programmes by faculty: https://mylecturetime.com.ng/programmes')|urlencode }}">Share on WhatsApp</a>
+            <span class="pm-chevron" aria-hidden="true">›</span>
+          </div>
+        </article>
+      </div>
+
+      <div class="pm-empty" id="progEmpty" style="display:none">
+        <strong>No programme found</strong><br>Try a shorter search or choose All.
+      </div>
+
+      <a class="pm-cta" href="{{ url_for('eligibility_checker') }}">
+        <span class="pm-cta-desktop">Not sure?&nbsp;&nbsp;Check Am I Qualified?&nbsp;&nbsp;→</span>
+        <span class="pm-cta-mobile">Check Am I Qualified? →</span>
+      </a>
+      <p class="pm-note">Programme availability can change. Confirm on the NOUN portal before applying. MyLectureTime is an independent student companion, not an official NOUN portal.</p>
+    </section>
   </div>
-
-  <div id="progEmpty" class="card" style="display:none;margin-top:12px"><div class="card-body text-center">
-    <p class="mb-1 fw-bold">No programme found</p>
-    <p class="text-muted mb-0">Try a shorter search or choose All Faculties.</p>
-  </div></div>
-
-  <p class="text-muted small" style="margin-top:18px">Programme availability can change. Confirm on the NOUN portal before applying. MyLectureTime is an independent student companion, not an official NOUN portal.</p>
 </div>
 <script>
 (function () {
   var search = document.getElementById('progSearch');
-  var chips = Array.prototype.slice.call(document.querySelectorAll('.faculty-chip'));
+  var buttons = Array.prototype.slice.call(document.querySelectorAll('.faculty-btn, .faculty-chip'));
   var cards = Array.prototype.slice.call(document.querySelectorAll('.prog-card'));
+  var heading = document.getElementById('progHeading');
   var count = document.getElementById('progCount');
   var empty = document.getElementById('progEmpty');
-  var faculty = '';
+  var pdfCard = document.getElementById('progPdfCard');
+  var faculty = 'Computing';
+  var headingText = 'Faculty of Computing';
+
+  function setPlaceholder() {
+    search.placeholder = window.innerWidth <= 900
+      ? 'Search e.g. Computer Science'
+      : 'Search programme, faculty or department...';
+  }
 
   function applyFilter() {
     var q = (search.value || '').trim().toLowerCase();
     var shown = 0;
     cards.forEach(function (card) {
-      var okFaculty = !faculty || card.getAttribute('data-faculty') === faculty;
+      var okFaculty = q ? true : (!faculty || card.getAttribute('data-faculty') === faculty);
       var okSearch = !q || card.getAttribute('data-search').indexOf(q) !== -1;
       var show = okFaculty && okSearch;
       card.style.display = show ? '' : 'none';
       if (show) shown += 1;
     });
-    count.textContent = 'Showing ' + shown + ' of ' + cards.length + ' programmes';
+    heading.textContent = q ? 'Search results' : headingText;
+    count.textContent = shown + (shown === 1 ? ' programme' : ' programmes');
     empty.style.display = shown ? 'none' : '';
+    pdfCard.style.display = shown ? '' : 'none';
+    buttons.forEach(function (btn) {
+      btn.classList.toggle('active', !q && (btn.getAttribute('data-faculty') || '') === faculty);
+    });
   }
 
-  chips.forEach(function (chip) {
-    chip.addEventListener('click', function () {
-      faculty = chip.getAttribute('data-faculty') || '';
-      chips.forEach(function (c) {
-        c.classList.remove('btn-noun');
-        c.classList.add('btn-outline-success');
-      });
-      chip.classList.remove('btn-outline-success');
-      chip.classList.add('btn-noun');
+  buttons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      faculty = btn.getAttribute('data-faculty') || '';
+      headingText = btn.getAttribute('data-heading') || 'All Programmes';
+      search.value = '';
       applyFilter();
     });
   });
   search.addEventListener('input', applyFilter);
+  window.addEventListener('resize', setPlaceholder);
+  setPlaceholder();
   applyFilter();
 })();
 </script>
