@@ -5,11 +5,14 @@
 <article class="guide">
 <p class="g-tag"><a href="{{url_for('guides_page')}}" style="color:#c2510a">NOUN Guides</a> · {{guide.tag}}</p>
 <h1>{{guide.title}}</h1><p class="lead">{{guide.intro}}</p>
+<div class="d-flex gap-2 flex-wrap my-3"><button class="btn btn-noun fw-bold" onclick="shareGuide()">📤 Share guide</button><a class="btn btn-success fw-bold" target="_blank" rel="noopener" href="https://wa.me/?text={{(guide.title+' - https://mylecturetime.com.ng/guides/'+current_slug)|urlencode}}">WhatsApp</a><button class="btn btn-outline-secondary fw-bold" onclick="navigator.clipboard.writeText(location.href);this.textContent='Copied ✓'">Copy link</button></div>
+<script>function shareGuide(){if(navigator.share){navigator.share({title:document.title,url:location.href})}else{navigator.clipboard.writeText(location.href);alert('Link copied')}}</script>
 <div class="g-note"><strong>Please note:</strong> MyLectureTime is an independent student companion, not an official NOUN portal. Requirements, fees and dates can change — confirm on the NOUN portal or with your study centre before you pay or submit anything.</div>
 {% for h,paras in guide.sections %}<h2>{{h}}</h2>{% for p in paras %}{% if p.startswith('- ') %}<ul>{% for item in p[2:].split(' | ') %}<li>{{item}}</li>{% endfor %}</ul>{% else %}<p>{{p}}</p>{% endif %}{% endfor %}{% endfor %}
 <h2>Frequently asked questions</h2>
 {% for q,a in guide.faqs %}<h3 class="h6 fw-bold mt-3">{{q}}</h3><p>{{a}}</p>{% endfor %}
 <div class="g-cta mt-4"><h2 class="mt-0">Use the free tool</h2><p>{{guide.cta_text}}</p><a class="btn btn-noun fw-bold" href="{{guide.cta_url}}">{{guide.cta_label}}</a></div>
+<div class="d-flex gap-2 flex-wrap my-4"><button class="btn btn-noun fw-bold" onclick="shareGuide()">📤 Share guide</button><a class="btn btn-success fw-bold" target="_blank" rel="noopener" href="https://wa.me/?text={{(guide.title+' - https://mylecturetime.com.ng/guides/'+current_slug)|urlencode}}">WhatsApp</a></div>
 <h2>Read next</h2><ul>{% for slug,g in guides.items() %}{% if slug!=current_slug %}<li><a href="{{url_for('guide_page',slug=slug)}}">{{g.title}}</a></li>{% endif %}{% endfor %}<li><a href="{{url_for('programmes_page')}}">Browse NOUN programmes</a></li><li><a href="{{url_for('course_materials')}}">Download course materials</a></li></ul>
 </article>
 {% endblock %}
