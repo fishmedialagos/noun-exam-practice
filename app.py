@@ -133,7 +133,7 @@ def _require_dashboard_setup():
     if request.endpoint in (None, 'static', 'student_dashboard', 'logout',
                             'add_many_study_courses', 'open_study_course', 'confirm_current_semester',
                             'api_materials_search', 'index', 'login', 'register',
-                            'reset_password', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read', 'advertise_page', 'programmes_page', 'sitemap_xml', 'robots_txt'):
+                            'reset_password', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read', 'advertise_page', 'programmes_page', 'guides_page', 'guide_page', 'sitemap_xml', 'robots_txt'):
         return None
     if current_user.is_authenticated and not current_user.is_teacher() and (
             not getattr(current_user, 'onboarding_done', True)
@@ -164,13 +164,21 @@ SEO_PAGES = {
               "MyLectureTime is an independent learning companion for National Open University of Nigeria students."),
     'privacy_page': ("Privacy Policy — MyLectureTime",
               "How MyLectureTime handles student data, eligibility document uploads and privacy."),
+    'guides_page': ("NOUN Student Guides — Admission, TMA, Exams, Fees & Results | MyLectureTime",
+              "Original plain-language guides for NOUN students: admission eligibility, TMAs, e-exam vs pen-on-paper, school fees and checking results."),
 }
 @app.context_processor
 def _seo_context():
     title, desc = SEO_PAGES.get(request.endpoint or '', (
         "NOUN Exam | MyLectureTime",
         "An independent learning companion for NOUN students: course reading, AI study support, flashcards, knowledge checks and revision tools."))
-    path = request.path if request.path in ('/', '/result', '/fees', '/eligibility', '/programmes', '/materials', '/advertise', '/about', '/privacy') else '/'
+    if request.endpoint == 'guide_page':
+        from guides_data import GUIDES as _G
+        _g = _G.get(request.view_args.get('slug', ''), {})
+        if _g:
+            title = _g['title'] + ' | MyLectureTime'
+            desc = _g['summary']
+    path = request.path if request.path in ('/', '/result', '/fees', '/eligibility', '/programmes', '/materials', '/advertise', '/about', '/privacy', '/guides') or request.path.startswith('/guides/') else '/'
     return {'seo_title': title, 'seo_description': desc,
             'seo_canonical': 'https://mylecturetime.com.ng' + ('' if path == '/' else path),
             'seo_image': 'https://mylecturetime.com.ng/static/icon-512.png'}
@@ -1218,9 +1226,26 @@ def advertise_page():
     return render_template('advertise.html')
 
 
+@app.route('/guides')
+def guides_page():
+    from guides_data import GUIDES
+    return render_template('guides.html', guides=GUIDES)
+
+
+@app.route('/guides/<slug>')
+def guide_page(slug):
+    from guides_data import GUIDES
+    guide = GUIDES.get(slug)
+    if not guide:
+        abort(404)
+    return render_template('guide.html', guide=guide, guides=GUIDES,
+                           current_slug=slug)
+
+
 @app.route('/sitemap.xml')
 def sitemap_xml():
-    urls = ['/', '/result', '/fees', '/eligibility', '/programmes', '/materials', '/advertise', '/about', '/privacy']
+    from guides_data import GUIDES as _GUIDES
+    urls = ['/', '/result', '/fees', '/eligibility', '/programmes', '/materials', '/advertise', '/about', '/privacy', '/guides'] + ['/guides/' + slug for slug in _GUIDES]
     body = ['<?xml version="1.0" encoding="UTF-8"?>',
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for u in urls:

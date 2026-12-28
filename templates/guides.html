@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}NOUN Student Guides | MyLectureTime{% endblock %}
+{% block content %}
+<style>.g-hero{background:linear-gradient(135deg,#004d33,#007a4d);color:#fff;border-radius:20px;padding:34px 26px}.g-card{height:100%;border-radius:16px}.g-card a{color:#004d33;text-decoration:none}.g-tag{color:#c2510a;font-weight:800;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase}</style>
+<div class="g-hero mb-4"><p class="g-tag" style="color:#ffd9b3">MyLectureTime Guides</p><h1 class="fw-bold">NOUN student guides, explained simply</h1><p class="mb-0" style="max-width:760px;line-height:1.65">Original, practical guides for National Open University of Nigeria students — admission, TMAs, examinations, fees and results. Each guide explains the process in plain language and links you to the free tool that helps you act on it. MyLectureTime is independent: always confirm official requirements, fees and dates on the NOUN portal.</p></div>
+<div class="row g-3">{% for slug,g in guides.items() %}<div class="col-md-6 col-lg-4"><div class="card g-card"><div class="card-body"><p class="g-tag">{{g.tag}}</p><h2 class="h5 fw-bold"><a href="{{url_for('guide_page',slug=slug)}}">{{g.title}}</a></h2><p class="text-muted">{{g.summary}}</p><a class="fw-bold" href="{{url_for('guide_page',slug=slug)}}">Read guide →</a></div></div></div>{% endfor %}</div>
+{% endblock %}
