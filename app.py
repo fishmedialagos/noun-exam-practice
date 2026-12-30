@@ -133,7 +133,7 @@ def _require_dashboard_setup():
     if request.endpoint in (None, 'static', 'student_dashboard', 'logout',
                             'add_many_study_courses', 'open_study_course', 'confirm_current_semester',
                             'api_materials_search', 'index', 'login', 'register',
-                            'reset_password', 'verify_email', 'resend_verification', 'health_check', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read', 'advertise_page', 'programmes_page', 'guides_page', 'guide_page', 'sitemap_xml', 'robots_txt'):
+                            'reset_password', 'verify_email', 'resend_verification', 'health_check', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'terms_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read', 'advertise_page', 'programmes_page', 'guides_page', 'guide_page', 'sitemap_xml', 'robots_txt'):
         return None
     if current_user.is_authenticated and not current_user.is_teacher() and (
             not getattr(current_user, 'onboarding_done', True)
@@ -183,7 +183,7 @@ def _seo_context():
             'seo_canonical': 'https://mylecturetime.com.ng' + ('' if path == '/' else path),
             'seo_image': 'https://mylecturetime.com.ng/static/icon-512.png'}
 
-PUBLIC_CACHE_PATHS = {'/', '/guides', '/programmes', '/materials', '/fees', '/eligibility', '/advertise', '/about', '/privacy', '/sitemap.xml', '/robots.txt', '/ads.txt'}
+PUBLIC_CACHE_PATHS = {'/', '/guides', '/programmes', '/materials', '/fees', '/eligibility', '/advertise', '/about', '/privacy', '/terms', '/sitemap.xml', '/robots.txt', '/ads.txt'}
 
 @app.after_request
 def _cache_headers(response):
@@ -588,6 +588,30 @@ def resend_verification():
     return redirect(url_for('login'))
 
 
+
+@app.before_request
+def _csrf_protect():
+    if request.method != 'POST':
+        return None
+    if request.path.startswith(('/api/','/cron/','/eligibility/read')) or '/theory/' in request.path:
+        return None
+    token = session.get('_csrf_token')
+    sent = request.form.get('_csrf_token') or request.headers.get('X-CSRF-Token')
+    if not token or not sent or sent != token:
+        # First visit / old cached page: allow login/register to refresh token
+        if request.endpoint in ('login','register'):
+            return None
+        flash('Session expired. Please try again.', 'warning')
+        return redirect(request.referrer or url_for('index'))
+    return None
+
+@app.context_processor
+def _csrf_context():
+    import secrets as _secrets
+    if '_csrf_token' not in session:
+        session['_csrf_token'] = _secrets.token_hex(16)
+    return {'csrf_token': session['_csrf_token']}
+
 @app.route('/health')
 def health_check():
     try:
@@ -607,6 +631,8 @@ def register():
         return redirect(url_for('index'))
 
     if request.method == 'POST':
+        if request.form.get('website'):
+            return redirect(url_for('index'))
         matric_no = request.form.get('matric_no', '').strip().upper()
         email = request.form.get('email', '').strip().lower()
         password = request.form.get('password', '')
@@ -1333,7 +1359,7 @@ def guide_page(slug):
 @app.route('/sitemap.xml')
 def sitemap_xml():
     from guides_data import GUIDES as _GUIDES
-    urls = ['/', '/result', '/fees', '/eligibility', '/programmes', '/materials', '/advertise', '/about', '/privacy', '/guides'] + ['/guides/' + slug for slug in _GUIDES]
+    urls = ['/', '/result', '/fees', '/eligibility', '/programmes', '/materials', '/advertise', '/about', '/privacy', '/terms', '/guides'] + ['/guides/' + slug for slug in _GUIDES]
     body = ['<?xml version="1.0" encoding="UTF-8"?>',
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for u in urls:
@@ -1359,6 +1385,14 @@ def about_page():
 @app.route('/privacy')
 def privacy_page():
     return render_template('privacy.html')
+
+@app.route('/terms')
+def terms_page():
+    return render_template('terms.html')
+
+@app.errorhandler(404)
+def not_found(e):
+    return render_template('404.html'), 404
 
 
 @app.route('/materials')

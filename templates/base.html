@@ -150,6 +150,7 @@
     </style>
     {% block extra_css %}{% endblock %}
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-Q7967PZ0YC"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','G-Q7967PZ0YC');</script>
+<meta name="csrf-token" content="{{ csrf_token }}">
 </head>
 <body>
     <nav class="navbar navbar-expand-lg navbar-dark sticky-top{% if request.endpoint == 'programmes_page' and not current_user.is_authenticated %} pm-nav{% elif not current_user.is_authenticated %} short-navbar{% endif %}">
@@ -287,7 +288,7 @@
     <footer class="text-center">
         <div class="container">
             <p class="mb-0">NOUN Exam &copy; 2026 &mdash; An independent learning resource for NOUN students. Not an official NOUN portal.</p>
-            <p class="mb-0 footer-links"><a href="{{ url_for('guides_page') }}">Guides</a><a href="{{ url_for('about_page') }}">About</a><a href="{{ url_for('privacy_page') }}">Privacy</a><a href="{{ url_for('advertise_page') }}">Advertise With Us</a><a href="mailto:fishmedialagos@gmail.com">Contact</a></p>
+            <p class="mb-0 footer-links"><a href="{{ url_for('guides_page') }}">Guides</a><a href="{{ url_for('about_page') }}">About</a><a href="{{ url_for('privacy_page') }}">Privacy</a><a href="{{ url_for('terms_page') }}">Terms</a><a href="{{ url_for('advertise_page') }}">Advertise With Us</a><a href="mailto:fishmedialagos@gmail.com">Contact</a></p>
         </div>
     </footer>
 
@@ -396,7 +397,7 @@
 <script>
     // Performance v28: lazy images below fold + optimistic button feedback
     document.querySelectorAll('img:not([loading])').forEach(function(img,i){ if(i>0){img.loading='lazy'; img.decoding='async';} });
-    document.querySelectorAll('form').forEach(function(f){ f.addEventListener('submit',function(){ var b=f.querySelector('button[type=submit],button:not([type])'); if(b && !b.disabled){ b.dataset.old=b.innerHTML; b.innerHTML='Please wait…'; b.disabled=true; setTimeout(function(){b.disabled=false; if(b.dataset.old)b.innerHTML=b.dataset.old;},8000);} }); });
+    document.querySelectorAll('form').forEach(function(f){ if((f.method||'').toLowerCase()==='post' && !f.querySelector('input[name=_csrf_token]')){var i=document.createElement('input');i.type='hidden';i.name='_csrf_token';i.value=document.querySelector('meta[name=csrf-token]').content;f.appendChild(i);} f.addEventListener('submit',function(){ var b=f.querySelector('button[type=submit],button:not([type])'); if(b && !b.disabled){ b.dataset.old=b.innerHTML; b.innerHTML='Please wait…'; b.disabled=true; setTimeout(function(){b.disabled=false; if(b.dataset.old)b.innerHTML=b.dataset.old;},8000);} }); });
     </script>
     <!-- optimistic-ui -->
 </body>
