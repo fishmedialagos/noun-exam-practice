@@ -393,5 +393,11 @@
   });
 })();
 </script>
+<script>
+    // Performance v28: lazy images below fold + optimistic button feedback
+    document.querySelectorAll('img:not([loading])').forEach(function(img,i){ if(i>0){img.loading='lazy'; img.decoding='async';} });
+    document.querySelectorAll('form').forEach(function(f){ f.addEventListener('submit',function(){ var b=f.querySelector('button[type=submit],button:not([type])'); if(b && !b.disabled){ b.dataset.old=b.innerHTML; b.innerHTML='Please wait…'; b.disabled=true; setTimeout(function(){b.disabled=false; if(b.dataset.old)b.innerHTML=b.dataset.old;},8000);} }); });
+    </script>
+    <!-- optimistic-ui -->
 </body>
 </html>
