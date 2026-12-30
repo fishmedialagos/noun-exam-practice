@@ -183,6 +183,25 @@ def _seo_context():
             'seo_canonical': 'https://mylecturetime.com.ng' + ('' if path == '/' else path),
             'seo_image': 'https://mylecturetime.com.ng/static/icon-512.png'}
 
+PUBLIC_CACHE_PATHS = {'/', '/guides', '/programmes', '/materials', '/fees', '/eligibility', '/advertise', '/about', '/privacy', '/sitemap.xml', '/robots.txt', '/ads.txt'}
+
+@app.after_request
+def _cache_headers(response):
+    # Cache plan approved 2026-12-30: public pages/files cached, private never.
+    if request.method != 'GET' or response.status_code != 200:
+        return response
+    if request.path.startswith('/static/'):
+        response.headers['Cache-Control'] = 'public, max-age=604800, stale-while-revalidate=86400'
+    elif request.path in PUBLIC_CACHE_PATHS or request.path.startswith('/guides/'):
+        # Only cache for logged-out visitors; signed-in pages stay fresh.
+        if not current_user.is_authenticated:
+            response.headers['Cache-Control'] = 'public, max-age=300, stale-while-revalidate=600'
+        else:
+            response.headers['Cache-Control'] = 'private, no-cache'
+    elif request.path.startswith(('/dashboard', '/learning', '/exam', '/exams', '/admin', '/login', '/register', '/result', '/my-results', '/settings', '/staff', '/api/')):
+        response.headers['Cache-Control'] = 'private, no-store'
+    return response
+
 @app.after_request
 def _log_slow_request(response):
     started = getattr(g, '_request_started_at', None)
