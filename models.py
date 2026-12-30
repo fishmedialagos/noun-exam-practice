@@ -27,6 +27,7 @@ class User(UserMixin, db.Model):
     email_reminder_time = db.Column(db.String(5), nullable=False, default='08:00')
     email_reminder_last_sent = db.Column(db.String(10))
     onboarding_done = db.Column(db.Boolean, nullable=False, default=False)
+    email_verified = db.Column(db.Boolean, nullable=False, default=True)
     semester_registered = db.Column(db.Boolean)
     current_semester_confirmed = db.Column(db.Boolean, nullable=False, default=False)
     programme = db.Column(db.String(150))

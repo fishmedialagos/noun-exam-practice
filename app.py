@@ -133,7 +133,7 @@ def _require_dashboard_setup():
     if request.endpoint in (None, 'static', 'student_dashboard', 'logout',
                             'add_many_study_courses', 'open_study_course', 'confirm_current_semester',
                             'api_materials_search', 'index', 'login', 'register',
-                            'reset_password', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read', 'advertise_page', 'programmes_page', 'guides_page', 'guide_page', 'sitemap_xml', 'robots_txt'):
+                            'reset_password', 'verify_email', 'resend_verification', 'health_check', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read', 'advertise_page', 'programmes_page', 'guides_page', 'guide_page', 'sitemap_xml', 'robots_txt'):
         return None
     if current_user.is_authenticated and not current_user.is_teacher() and (
             not getattr(current_user, 'onboarding_done', True)
@@ -187,6 +187,9 @@ PUBLIC_CACHE_PATHS = {'/', '/guides', '/programmes', '/materials', '/fees', '/el
 
 @app.after_request
 def _cache_headers(response):
+    response.headers.setdefault('X-Content-Type-Options','nosniff')
+    response.headers.setdefault('X-Frame-Options','SAMEORIGIN')
+    response.headers.setdefault('Referrer-Policy','strict-origin-when-cross-origin')
     # Cache plan approved 2026-12-30: public pages/files cached, private never.
     if request.method != 'GET' or response.status_code != 200:
         return response
@@ -544,6 +547,55 @@ def index():
     return render_template('index.html')
 
 
+
+_LOGIN_ATTEMPTS = {}
+def _login_rate_limited(key):
+    now=time.time(); hits=[t for t in _LOGIN_ATTEMPTS.get(key,[]) if now-t<900]
+    _LOGIN_ATTEMPTS[key]=hits
+    return len(hits)>=10
+def _record_login_fail(key):
+    _LOGIN_ATTEMPTS.setdefault(key,[]).append(time.time())
+def _send_verify_email(user):
+    if not os.environ.get('BREVO_API_KEY'): return False
+    from itsdangerous import URLSafeTimedSerializer
+    token=URLSafeTimedSerializer(app.config['SECRET_KEY'],salt='email-verify').dumps(user.id)
+    link=url_for('verify_email',token=token,_external=True)
+    try:
+        r=requests.post('https://api.brevo.com/v3/smtp/email',headers={'api-key':os.environ['BREVO_API_KEY'],'Content-Type':'application/json'},json={'sender':{'name':'MyLectureTime','email':os.environ.get('SMTP_FROM','fishmedialagos@gmail.com')},'to':[{'email':user.email}],'subject':'Verify your MyLectureTime email','htmlContent':f'<p>Welcome to MyLectureTime.</p><p><a href="{link}">Verify your email</a> to activate your account. Link expires in 24 hours.</p>'},timeout=20)
+        return r.status_code in (200,201)
+    except Exception:
+        app.logger.exception('Verify email failed'); return False
+
+@app.route('/verify-email/<token>')
+def verify_email(token):
+    from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
+    try:
+        uid=URLSafeTimedSerializer(app.config['SECRET_KEY'],salt='email-verify').loads(token,max_age=86400)
+    except (BadSignature,SignatureExpired):
+        flash('Verification link expired. Please login and request a new link.','danger'); return redirect(url_for('login'))
+    user=User.query.get(uid)
+    if user:
+        user.email_verified=True; db.session.commit(); flash('Email verified. You can now login.','success')
+    return redirect(url_for('login'))
+
+@app.route('/resend-verification', methods=['POST'])
+def resend_verification():
+    raw=request.form.get('username','').strip().lower()
+    user=User.query.filter((db.func.lower(User.username)==raw)|(db.func.lower(User.email)==raw)).first()
+    if user and not getattr(user,'email_verified',True):
+        _send_verify_email(user)
+    flash('If that account needs verification, a new link has been sent.','info')
+    return redirect(url_for('login'))
+
+
+@app.route('/health')
+def health_check():
+    try:
+        db.session.execute(text('SELECT 1'))
+        return jsonify(status='ok', database='ok')
+    except Exception:
+        return jsonify(status='error', database='error'), 503
+
 @app.route('/register', methods=['GET', 'POST'])
 def register():
     if current_user.is_authenticated:
@@ -568,6 +620,15 @@ def register():
             return redirect(url_for('register'))
         if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email):
             flash('Please enter a valid email address.', 'danger')
+            return redirect(url_for('register'))
+        if not re.fullmatch(r'NOU\d{9}', matric_no):
+            flash('Enter a valid NOUN matric number: NOU followed by 9 digits.', 'danger')
+            return redirect(url_for('register'))
+        if len(password) < 8 or not re.search(r'[A-Za-z]', password) or not re.search(r'\d', password):
+            flash('Password must be at least 8 characters with letters and numbers.', 'danger')
+            return redirect(url_for('register'))
+        if len(full_name) < 3 or len(full_name) > 150 or len(email) > 120:
+            flash('Please check your name and email length.', 'danger')
             return redirect(url_for('register'))
 
         if User.query.filter_by(username=matric_no).first() or User.query.filter_by(matric_no=matric_no).first():
@@ -595,13 +656,15 @@ def register():
             role='student',
             email_reminders_enabled=reminders_enabled,
             email_reminder_time=reminder_time,
+            email_verified=False,
         )
         user.set_password(password)
         db.session.add(user)
         db.session.commit()
 
-        login_user(user, remember=True)
-        flash('Registration successful! Welcome to NOUN Exam.', 'success')
+        sent=_send_verify_email(user)
+        flash('Registration successful. Check your email and tap the verification link before login.' if sent else 'Registration saved, but verification email could not send. Use resend on login page.', 'success' if sent else 'warning')
+        return redirect(url_for('login'))
         next_page = request.args.get('next') or request.form.get('next')
         if next_page and next_page.startswith('/') and not next_page.startswith('//'):
             return redirect(next_page)
@@ -642,6 +705,9 @@ def login():
     
     if request.method == 'POST':
         raw_user = request.form.get('username', '').strip()
+        _rl_key=(request.remote_addr or '')+':'+raw_user.lower()
+        if _login_rate_limited(_rl_key):
+            flash('Too many failed login attempts. Wait 15 minutes and try again.','danger'); return render_template('login.html')
         password = request.form.get('password', '')
         
         # Match case-insensitively on username, matric_no, or email
@@ -651,6 +717,8 @@ def login():
             (db.func.lower(User.email) == raw_user.lower())
         ).first()
         
+        if user and user.check_password(password) and not getattr(user,'email_verified',True) and not user.is_teacher():
+            flash('Please verify your email first. Check your inbox or resend the link below.','warning'); return render_template('login.html')
         if user and user.check_password(password):
             login_user(user, remember=True)
             if not user.is_teacher():
@@ -677,6 +745,7 @@ def login():
                 return redirect(url_for('admin_dashboard'))
             return redirect(url_for('student_dashboard'))
         
+        _record_login_fail(_rl_key)
         flash('Invalid Matric Number (or email) or password.', 'danger')
     
     return render_template('login.html')
@@ -5814,6 +5883,7 @@ def ensure_whatsapp_user_columns():
         'programme': 'VARCHAR(150) NULL',
         'level': 'VARCHAR(20) NULL',
         'semester_label': 'VARCHAR(30) NULL',
+        'email_verified': 'BOOLEAN NOT NULL DEFAULT TRUE',
     }
     existing = {column['name'] for column in inspect(db.engine).get_columns('users')}
     with db.engine.begin() as connection:

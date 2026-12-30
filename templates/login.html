@@ -24,6 +24,7 @@
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <label class="form-label fw-semibold mb-0">Password</label>
                             <a href="{{ url_for('reset_password') }}" class="small text-decoration-none text-muted">Forgot password?</a>
+                            <form method="post" action="{{ url_for('resend_verification') }}" class="mt-2"><input name="username" placeholder="Matric or email for verification link" class="form-control form-control-sm mb-1"><button class="btn btn-sm btn-outline-secondary w-100">Resend verification email</button></form>
                         </div>
                         <div class="input-group">
                             <span class="input-group-text"><i class="bi bi-shield-lock"></i></span>
