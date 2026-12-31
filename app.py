@@ -1426,10 +1426,12 @@ def past_questions():
 @app.route('/past-questions/<course_code>',methods=['GET','POST'])
 def past_question_course(course_code):
     code=(course_code or '').strip().upper().replace(' ','')
+    catalogue=load_learning_course_catalogue()
+    if request.method=='GET' and code in catalogue:
+        return render_template('past_question_course.html',code=code,title=catalogue.get(code,''),added=False)
     if not current_user.is_authenticated:
         session['pastq_code']=code; session['pastq_next']='/past-questions/'+code
         return redirect(url_for('login',next='/past-questions/'+code))
-    catalogue=load_learning_course_catalogue()
     if code not in catalogue:
         flash('Course code not found. Check and try again.','warning'); return redirect(url_for('past_questions'))
     if request.method=='POST':
@@ -1444,6 +1446,10 @@ def past_question_course(course_code):
 def sitemap_xml():
     from guides_data import GUIDES as _GUIDES
     urls = ['/', '/result', '/fees', '/eligibility', '/programmes', '/materials', '/advertise', '/about', '/privacy', '/terms', '/past-questions', '/guides'] + ['/guides/' + slug for slug in _GUIDES]
+    try:
+        urls += ['/past-questions/'+c for c in sorted(load_learning_course_catalogue().keys())[:500]]
+    except Exception:
+        pass
     body = ['<?xml version="1.0" encoding="UTF-8"?>',
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for u in urls:
