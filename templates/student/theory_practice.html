@@ -32,6 +32,7 @@
     <p id="tpStatus" class="text-muted mt-2"></p>
   </div>
   <div id="tpQuestions"></div>
+  <button id="tpDownload" class="btn btn-outline-success w-100 fw-bold py-2 mb-2">Download Questions PDF (No Answers)</button>
   <button id="tpMark" class="btn w-100 fw-bold py-3" style="background:#087044;color:#fff;display:none">
     Submit for Mr Fish Marking 🐟</button>
   <div id="tpResult"></div>
@@ -76,13 +77,14 @@ async function tpStart(){
      ' <label style="font-size:14px"><input type="checkbox" class="tpPick" value="'+q.number+'"> Answer this question</label>'}</h3>`+
    q.parts.map(p=>`<p>${esc(p)}</p>`).join('')+
    `<textarea id="ans${q.number}" onpaste="return false" ondrop="return false" oncontextmenu="return false" autocomplete="off" placeholder="Write your answer like exam hall… (paste disabled, type it yourself)"></textarea></div>`).join('');
-  document.getElementById('tpMark').style.display='block';
+  document.getElementById('tpMark').style.display='block';document.getElementById('tpDownload').style.display='block';window._tpPaper=j;
   document.querySelectorAll('#tpQuestions textarea').forEach(t=>{
    ['paste','drop','dragover'].forEach(ev=>t.addEventListener(ev,e=>e.preventDefault()));
    t.addEventListener('beforeinput',e=>{if(e.inputType==='insertFromPaste'||e.inputType==='insertFromDrop')e.preventDefault()});
   });
  }catch(e){st.textContent='Preparing your paper, check back shortly.';
   if(tpPolls++<60)setTimeout(tpStart,5000)}}
+document.getElementById('tpDownload').onclick=()=>{const j=window._tpPaper;if(!j)return;const w=window.open('','_blank');w.document.write('<html><head><title>'+CODE+' Theory Questions</title><style>body{font-family:Arial;padding:40px;line-height:1.6}h1,h2{text-align:center}</style></head><body><h1>NATIONAL OPEN UNIVERSITY OF NIGERIA</h1><h2>Theory Practice Questions</h2><p style=text-align:center><b>'+CODE+'</b> | Time Allowed: 2 Hours</p><p><b>INSTRUCTION:</b> '+esc(j.instruction)+'</p>'+j.questions.map(q=>'<h3>Question '+q.number+' ('+q.marks+' marks)'+(q.number===1?' — Compulsory':'')+'</h3>'+q.parts.map(x=>'<p>'+esc(x)+'</p>').join('')).join('')+'<p style=text-align:center>mylecturetime.com.ng</p></body></html>');w.document.close();w.focus();setTimeout(()=>w.print(),500)};
 document.getElementById('tpGen').onclick=tpStart;tpStart();
 document.getElementById('tpMark').onclick=async()=>{
  const picks=[...document.querySelectorAll('.tpPick:checked')].map(x=>x.value);
