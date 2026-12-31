@@ -133,7 +133,7 @@ def _require_dashboard_setup():
     if request.endpoint in (None, 'static', 'student_dashboard', 'logout',
                             'add_many_study_courses', 'open_study_course', 'confirm_current_semester',
                             'api_materials_search', 'index', 'login', 'register',
-                            'reset_password', 'verify_email', 'resend_verification', 'health_check', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'terms_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read', 'advertise_page', 'programmes_page', 'guides_page', 'guide_page', 'past_questions', 'sitemap_xml', 'robots_txt'):
+                            'reset_password', 'verify_email', 'resend_verification', 'health_check', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'terms_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read', 'advertise_page', 'programmes_page', 'guides_page', 'guide_page', 'past_questions','auth_google','auth_google_callback','auth_google_finish', 'sitemap_xml', 'robots_txt'):
         return None
     if current_user.is_authenticated and not current_user.is_teacher() and (
             not getattr(current_user, 'onboarding_done', True)
@@ -749,7 +749,10 @@ def auth_google_callback():
     email=(info.get('email') or '').lower(); name=info.get('name') or ''
     if not email:
         flash('Google did not share an email.','danger'); return redirect(url_for('login'))
-    user=User.query.filter(db.func.lower(User.email)==email).first()
+    try:
+        user=User.query.filter(db.func.lower(User.email)==email).first()
+    except Exception:
+        app.logger.exception('Google callback user lookup failed'); flash('Google sign-in failed. Try again.','danger'); return redirect(url_for('login'))
     if user:
         user.email_verified=True; db.session.commit(); login_user(user,remember=True)
         return redirect(url_for('student_dashboard') if not user.is_teacher() else url_for('index'))
