@@ -401,5 +401,23 @@
     document.querySelectorAll('form').forEach(function(f){ if((f.method||'').toLowerCase()==='post' && !f.querySelector('input[name=_csrf_token]')){var i=document.createElement('input');i.type='hidden';i.name='_csrf_token';i.value=document.querySelector('meta[name=csrf-token]').content;f.appendChild(i);} f.addEventListener('submit',function(){ var b=f.querySelector('button[type=submit],button:not([type])'); if(b && !b.disabled){ b.dataset.old=b.innerHTML; b.innerHTML='Please wait…'; b.disabled=true; setTimeout(function(){b.disabled=false; if(b.dataset.old)b.innerHTML=b.dataset.old;},8000);} }); });
     </script>
     <!-- optimistic-ui -->
+<div id="communityPopup" style="display:none;position:fixed;left:12px;right:12px;bottom:12px;z-index:2100;background:#fff;border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.35);padding:18px;max-width:520px;margin:0 auto">
+<div style="font-weight:800;color:#063d2b;font-size:1.05rem">Join our NOUN community</div>
+<p style="color:#444;font-size:.92rem">Updates, TMA alerts, exam tips and student support.</p>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+<a class="btn btn-success" target="_blank" rel="noopener" href="https://whatsapp.com/channel/0029VaAVT7hCxoB50eprtu1g">WhatsApp Channel</a>
+<a class="btn btn-primary" target="_blank" rel="noopener" href="https://t.me/nou_edu_ng">Telegram</a>
+<a class="btn btn-outline-primary" target="_blank" rel="noopener" href="https://facebook.com/nounexposition">Facebook</a>
+<a class="btn btn-outline-dark" target="_blank" rel="noopener" href="https://tiktok.com/@noun_support">TikTok</a>
+</div>
+<button id="communityClose" class="btn btn-light w-100 mt-2">Not now</button>
+</div>
+<script>
+(function(){try{if(sessionStorage.getItem('communityShown'))return;}catch(e){}
+var pages=parseInt(sessionStorage.getItem('pageViews')||'0')+1;try{sessionStorage.setItem('pageViews',pages);}catch(e){}
+if(pages>=2){setTimeout(function(){document.getElementById('communityPopup').style.display='block';try{sessionStorage.setItem('communityShown','1');}catch(e){}},2500);}
+document.getElementById('communityClose').onclick=function(){document.getElementById('communityPopup').style.display='none';};
+})();
+</script>
 </body>
 </html>

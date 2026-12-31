@@ -133,7 +133,7 @@ def _require_dashboard_setup():
     if request.endpoint in (None, 'static', 'student_dashboard', 'logout',
                             'add_many_study_courses', 'open_study_course', 'confirm_current_semester',
                             'api_materials_search', 'index', 'login', 'register',
-                            'reset_password', 'verify_email', 'resend_verification', 'health_check', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'terms_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read', 'advertise_page', 'programmes_page', 'guides_page', 'guide_page', 'sitemap_xml', 'robots_txt'):
+                            'reset_password', 'verify_email', 'resend_verification', 'health_check', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'terms_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read', 'advertise_page', 'programmes_page', 'guides_page', 'guide_page', 'past_questions', 'sitemap_xml', 'robots_txt'):
         return None
     if current_user.is_authenticated and not current_user.is_teacher() and (
             not getattr(current_user, 'onboarding_done', True)
@@ -1356,10 +1356,14 @@ def guide_page(slug):
                            current_slug=slug)
 
 
+@app.route('/past-questions')
+def past_questions():
+    return render_template('past_questions.html')
+
 @app.route('/sitemap.xml')
 def sitemap_xml():
     from guides_data import GUIDES as _GUIDES
-    urls = ['/', '/result', '/fees', '/eligibility', '/programmes', '/materials', '/advertise', '/about', '/privacy', '/terms', '/guides'] + ['/guides/' + slug for slug in _GUIDES]
+    urls = ['/', '/result', '/fees', '/eligibility', '/programmes', '/materials', '/advertise', '/about', '/privacy', '/terms', '/past-questions', '/guides'] + ['/guides/' + slug for slug in _GUIDES]
     body = ['<?xml version="1.0" encoding="UTF-8"?>',
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for u in urls:

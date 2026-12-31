@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}NOUN Past Questions & Practice Exams — MyLectureTime{% endblock %}
+{% block content %}
+<div style="max-width:820px;margin:0 auto;line-height:1.65">
+<h1 style="color:#0b3d24">NOUN Past Questions & Practice Exams</h1>
+<p>Search your course code and practise with exam-style questions built from official NOUN course materials. 100/200 level: mock MCQ. 300 level and above: theory practice in pen-on-paper style.</p>
+<form onsubmit="event.preventDefault();var c=document.getElementById('code').value.trim().toUpperCase();if(c)location.href='/materials/'+c+'/theory';">
+<div class="input-group"><input id="code" class="form-control form-control-lg" placeholder="Course code e.g. CIT383, ENG181, ACC203"><button class="btn btn-success btn-lg">Start Practice</button></div>
+</form>
+<p class="mt-3">Popular: <a href="/materials/CIT383/theory">CIT383</a> · <a href="/materials/ENG181/theory">ENG181</a> · <a href="/materials/ACC203/theory">ACC203</a> · <a href="/materials">All Materials</a></p>
+<p><a href="/guides/noun-tma-guide">TMA Guide</a> · <a href="/guides/noun-e-exam-vs-pop">E-Exam vs Pen-on-Paper</a></p>
+</div>
+{% endblock %}
