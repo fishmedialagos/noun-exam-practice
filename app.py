@@ -721,6 +721,60 @@ def whatsapp_reminder_settings():
         return redirect(url_for('whatsapp_reminder_settings'))
     return render_template('student/email_reminder_settings.html')
 
+
+@app.route('/auth/google')
+def auth_google():
+    import secrets as _secrets
+    from urllib.parse import urlencode
+    cid=os.environ.get('GOOGLE_CLIENT_ID','')
+    if not cid:
+        flash('Google sign-in is not ready yet.','warning'); return redirect(url_for('login'))
+    state=_secrets.token_urlsafe(24); session['google_state']=state
+    params={'client_id':cid,'redirect_uri':'https://mylecturetime.com.ng/auth/google/callback','response_type':'code','scope':'openid email profile','state':state,'prompt':'select_account'}
+    return redirect('https://accounts.google.com/o/oauth2/v2/auth?'+urlencode(params))
+
+@app.route('/auth/google/callback')
+def auth_google_callback():
+    import requests as _rq
+    if request.args.get('state')!=session.pop('google_state',None):
+        flash('Google sign-in expired. Try again.','danger'); return redirect(url_for('login'))
+    code=request.args.get('code','')
+    if not code:
+        flash('Google sign-in cancelled.','warning'); return redirect(url_for('login'))
+    try:
+        tok=_rq.post('https://oauth2.googleapis.com/token',data={'code':code,'client_id':os.environ.get('GOOGLE_CLIENT_ID',''),'client_secret':os.environ.get('GOOGLE_CLIENT_SECRET',''),'redirect_uri':'https://mylecturetime.com.ng/auth/google/callback','grant_type':'authorization_code'},timeout=15).json()
+        info=_rq.get('https://openidconnect.googleapis.com/v1/userinfo',headers={'Authorization':'Bearer '+tok.get('access_token','')},timeout=15).json()
+    except Exception:
+        flash('Google sign-in failed. Try again.','danger'); return redirect(url_for('login'))
+    email=(info.get('email') or '').lower(); name=info.get('name') or ''
+    if not email:
+        flash('Google did not share an email.','danger'); return redirect(url_for('login'))
+    user=User.query.filter(db.func.lower(User.email)==email).first()
+    if user:
+        user.email_verified=True; db.session.commit(); login_user(user,remember=True)
+        return redirect(url_for('student_dashboard') if not user.is_teacher() else url_for('index'))
+    session['google_email']=email; session['google_name']=name
+    flash('Welcome. Enter your matric number to finish Google sign-up.','success')
+    return redirect(url_for('auth_google_finish'))
+
+@app.route('/auth/google/finish',methods=['GET','POST'])
+def auth_google_finish():
+    email=session.get('google_email'); name=session.get('google_name','')
+    if not email: return redirect(url_for('login'))
+    if request.method=='POST':
+        matric=request.form.get('matric_no','').strip().upper()
+        if not re.fullmatch(r'NOU\d{9}',matric):
+            flash('Enter valid matric: NOU + 9 digits.','danger')
+        elif User.query.filter_by(username=matric).first() or User.query.filter_by(matric_no=matric).first():
+            flash('Matric already registered. Login instead.','danger')
+        else:
+            import secrets as _secrets
+            user=User(username=matric,matric_no=matric,email=email,full_name=name or matric,role='student',email_verified=True)
+            user.set_password(_secrets.token_urlsafe(32)); db.session.add(user); db.session.commit()
+            session.pop('google_email',None); session.pop('google_name',None)
+            login_user(user,remember=True); return redirect(url_for('student_dashboard'))
+    return render_template('google_finish.html',email=email,name=name)
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if current_user.is_authenticated:
