@@ -1438,8 +1438,7 @@ def past_question_course(course_code):
             current_user.onboarding_done=True; current_user.current_semester_confirmed=True; db.session.commit()
             _kick_picked_prebuild([code],current_user.id)
         return redirect(url_for('theory_practice',course_code=code))
-    added=bool(StudyCourse.query.filter_by(user_id=current_user.id,course_code=code).first())
-    return render_template('past_question_course.html',code=code,title=catalogue.get(code,''),added=added)
+    return redirect(url_for('student_dashboard',pastq=1))
 
 @app.route('/sitemap.xml')
 def sitemap_xml():
