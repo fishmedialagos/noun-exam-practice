@@ -133,7 +133,7 @@ def _require_dashboard_setup():
     if request.endpoint in (None, 'static', 'student_dashboard', 'logout',
                             'add_many_study_courses', 'open_study_course', 'confirm_current_semester',
                             'api_materials_search', 'index', 'login', 'register',
-                            'reset_password', 'verify_email', 'resend_verification', 'health_check', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'terms_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read', 'advertise_page', 'programmes_page', 'guides_page', 'guide_page', 'past_questions','past_question_course','auth_google','auth_google_callback','auth_google_finish', 'sitemap_xml', 'robots_txt'):
+                            'reset_password', 'verify_email', 'resend_verification', 'health_check', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'terms_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read', 'advertise_page', 'programmes_page', 'guides_page', 'guide_page', 'past_questions','past_question_course','theory_practice','auth_google','auth_google_callback','auth_google_finish', 'sitemap_xml', 'robots_txt'):
         return None
     if current_user.is_authenticated and not current_user.is_teacher() and (
             not getattr(current_user, 'onboarding_done', True)
@@ -817,7 +817,7 @@ def login():
                         user.id)
                 except Exception:
                     app.logger.exception('Sign-in prebuild kick failed')
-            next_page_early=request.args.get('next') or session.get('pastq_next')
+            next_page_early=request.args.get('next') or request.form.get('next') or session.pop('pastq_next',None)
             if next_page_early and next_page_early.startswith('/past-questions/'):
                 return redirect(next_page_early)
             if not user.is_teacher() and (not getattr(user, 'onboarding_done', True) or not getattr(user, 'current_semester_confirmed', True)):
@@ -1427,7 +1427,7 @@ def past_questions():
 def past_question_course(course_code):
     code=(course_code or '').strip().upper().replace(' ','')
     if not current_user.is_authenticated:
-        session['pastq_code']=code
+        session['pastq_code']=code; session['pastq_next']='/past-questions/'+code
         return redirect(url_for('login',next='/past-questions/'+code))
     catalogue=load_learning_course_catalogue()
     if code not in catalogue:
