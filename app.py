@@ -133,7 +133,7 @@ def _require_dashboard_setup():
     if request.endpoint in (None, 'static', 'student_dashboard', 'logout',
                             'add_many_study_courses', 'open_study_course', 'confirm_current_semester',
                             'api_materials_search', 'index', 'login', 'register',
-                            'reset_password', 'verify_email', 'resend_verification', 'health_check', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'terms_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read', 'advertise_page', 'programmes_page', 'guides_page', 'guide_page', 'past_questions','auth_google','auth_google_callback','auth_google_finish', 'sitemap_xml', 'robots_txt'):
+                            'reset_password', 'verify_email', 'resend_verification', 'health_check', 'cron_email_reminders', 'result_checker', 'about_page', 'privacy_page', 'terms_page', 'ads_txt', 'fees_checker', 'eligibility_checker', 'eligibility_read', 'advertise_page', 'programmes_page', 'guides_page', 'guide_page', 'past_questions','past_question_course','auth_google','auth_google_callback','auth_google_finish', 'sitemap_xml', 'robots_txt'):
         return None
     if current_user.is_authenticated and not current_user.is_teacher() and (
             not getattr(current_user, 'onboarding_done', True)
@@ -1416,6 +1416,25 @@ def guide_page(slug):
 @app.route('/past-questions')
 def past_questions():
     return render_template('past_questions.html')
+
+
+@app.route('/past-questions/<course_code>',methods=['GET','POST'])
+def past_question_course(course_code):
+    code=(course_code or '').strip().upper().replace(' ','')
+    if not current_user.is_authenticated:
+        session['pastq_code']=code
+        return redirect(url_for('login',next='/past-questions/'+code))
+    catalogue=load_learning_course_catalogue()
+    if code not in catalogue:
+        flash('Course code not found. Check and try again.','warning'); return redirect(url_for('past_questions'))
+    if request.method=='POST':
+        if not StudyCourse.query.filter_by(user_id=current_user.id,course_code=code).first():
+            db.session.add(StudyCourse(user_id=current_user.id,course_code=code,course_title=catalogue.get(code,'')))
+            current_user.onboarding_done=True; current_user.current_semester_confirmed=True; db.session.commit()
+            _kick_picked_prebuild([code],current_user.id)
+        return redirect(url_for('theory_practice',course_code=code))
+    added=bool(StudyCourse.query.filter_by(user_id=current_user.id,course_code=code).first())
+    return render_template('past_question_course.html',code=code,title=catalogue.get(code,''),added=added)
 
 @app.route('/sitemap.xml')
 def sitemap_xml():
