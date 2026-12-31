@@ -86,7 +86,7 @@
   <div class="small text-muted mt-2">If you set up again, your new semester courses will replace the old ones. 24-unit limit applies.</div>
 </div>
 {% endif %}
-{% if show_setup %}
+{% if show_setup and not request.args.get('pastq') %}
 <div class="alert border-0 shadow-sm" style="background:#fff8e1;">
   <strong>Tell us your semester 🎓</strong>
   <div class="fw-semibold mt-2">Have you registered for this semester?</div>
@@ -98,7 +98,7 @@
 </div>
 <script>
 (function(){
-  var guide=document.getElementById('setupGuide');
+  var guide=document.getElementById('setupGuide'); if(!guide) return;
   document.querySelectorAll('input[name="semester_registered_ui"]').forEach(function(r){
     r.addEventListener('change',function(){
       guide.textContent = r.value==='yes'

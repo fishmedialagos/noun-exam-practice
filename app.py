@@ -819,7 +819,7 @@ def login():
                     app.logger.exception('Sign-in prebuild kick failed')
             next_page_early=request.args.get('next') or request.form.get('next') or session.pop('pastq_next',None)
             if next_page_early and next_page_early.startswith('/past-questions/'):
-                return redirect(next_page_early)
+                return redirect(url_for('student_dashboard',pastq=1))
             if not user.is_teacher() and (not getattr(user, 'onboarding_done', True) or not getattr(user, 'current_semester_confirmed', True)):
                 flash('Welcome back! Please complete your dashboard setup: tell us your semester and pick your courses.', 'warning')
                 return redirect(url_for('student_dashboard'))
@@ -3655,7 +3655,7 @@ def student_dashboard():
                            total_units=_student_total_units(current_user.id),
                            is_new_student=not my_courses,
                            needs_confirm=bool(my_courses) and (not getattr(current_user, 'current_semester_confirmed', True) or not getattr(current_user, 'programme', None)),
-                           show_setup=(not my_courses) or request.args.get('setup') == '1')
+                           show_setup=(not my_courses) or request.args.get('setup') == '1' or request.args.get('pastq') == '1')
 
 
 
