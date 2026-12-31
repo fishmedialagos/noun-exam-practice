@@ -755,6 +755,8 @@ def auth_google_callback():
         app.logger.exception('Google callback user lookup failed'); flash('Google sign-in failed. Try again.','danger'); return redirect(url_for('login'))
     if user:
         user.email_verified=True; db.session.commit(); login_user(user,remember=True)
+        pq=session.pop('pastq_code',None)
+        if pq: return redirect('/past-questions/'+pq)
         return redirect(url_for('student_dashboard') if not user.is_teacher() else url_for('index'))
     session['google_email']=email; session['google_name']=name
     flash('Welcome. Enter your matric number to finish Google sign-up.','success')
@@ -815,6 +817,9 @@ def login():
                         user.id)
                 except Exception:
                     app.logger.exception('Sign-in prebuild kick failed')
+            next_page_early=request.args.get('next') or session.get('pastq_next')
+            if next_page_early and next_page_early.startswith('/past-questions/'):
+                return redirect(next_page_early)
             if not user.is_teacher() and (not getattr(user, 'onboarding_done', True) or not getattr(user, 'current_semester_confirmed', True)):
                 flash('Welcome back! Please complete your dashboard setup: tell us your semester and pick your courses.', 'warning')
                 return redirect(url_for('student_dashboard'))
