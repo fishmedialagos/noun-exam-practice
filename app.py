@@ -1364,7 +1364,7 @@ def sitemap_xml():
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for u in urls:
         loc = 'https://mylecturetime.com.ng' + ('' if u == '/' else u)
-        body.append(f'  <url><loc>{loc}</loc><changefreq>weekly</changefreq></url>')
+        body.append(f'  <url><loc>{loc}</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq></url>')
     body.append('</urlset>')
     return '\n'.join(body), 200, {'Content-Type': 'application/xml'}
 
