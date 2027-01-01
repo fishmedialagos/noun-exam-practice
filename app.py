@@ -178,7 +178,14 @@ def _seo_context():
         if _g:
             title = _g['title'] + ' | MyLectureTime'
             desc = _g['summary']
-    path = request.path if request.path in ('/', '/result', '/fees', '/eligibility', '/programmes', '/materials', '/advertise', '/about', '/privacy', '/guides') or request.path.startswith('/guides/') else '/'
+    elif request.endpoint == 'past_question_course':
+        _code = (request.view_args.get('course_code', '') or '').strip().upper().replace(' ', '')
+        _course_title = load_learning_course_catalogue().get(_code, '')
+        if _course_title:
+            desc = f"{_code} Past Questions — practise NOUN {_course_title} exam-style questions on MyLectureTime. Add the course and start practice."
+        else:
+            desc = f"{_code} Past Questions — practise NOUN exam-style questions on MyLectureTime. Add the course and start practice."
+    path = request.path if request.path in ('/', '/result', '/fees', '/eligibility', '/programmes', '/materials', '/advertise', '/about', '/privacy', '/guides', '/past-questions') or request.path.startswith(('/guides/', '/past-questions/')) else '/'
     return {'seo_title': title, 'seo_description': desc,
             'seo_canonical': 'https://mylecturetime.com.ng' + ('' if path == '/' else path),
             'seo_image': 'https://mylecturetime.com.ng/static/icon-512.png'}
@@ -1447,7 +1454,7 @@ def sitemap_xml():
     from guides_data import GUIDES as _GUIDES
     urls = ['/', '/result', '/fees', '/eligibility', '/programmes', '/materials', '/advertise', '/about', '/privacy', '/terms', '/past-questions', '/guides'] + ['/guides/' + slug for slug in _GUIDES]
     try:
-        urls += ['/past-questions/'+c for c in sorted(load_learning_course_catalogue().keys())[:500]]
+        urls += ['/past-questions/'+c for c in sorted(load_learning_course_catalogue().keys())]
     except Exception:
         pass
     body = ['<?xml version="1.0" encoding="UTF-8"?>',
